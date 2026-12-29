@@ -92,6 +92,7 @@ export const FormSchema = extendChunkerImageSchema(
       .max(8000)
       .optional(),
     groupChunkTokenCap: z.coerce.number().int().min(128).max(8000).optional(),
+    overlapped_percent: z.number().min(0).max(90).optional(),
     table_context_size: z.number().int().nonnegative().optional(),
     image_context_size: z.number().int().nonnegative().optional(),
   }),
@@ -326,6 +327,7 @@ const TitleChunkerForm = ({
           'include_heading_content',
           'hierarchyChunkTokenCap',
           'groupChunkTokenCap',
+          'overlapped_percent',
         ]),
       );
     },
@@ -400,6 +402,19 @@ const TitleChunkerForm = ({
             tooltip={t(
               'flow.chunkTokenCapTip',
               'Maximum tokens per text chunk. Chunks exceeding the cap are re-split on sentence boundaries; boundary-less runs are hard-split. Tables and images are not split.',
+            )}
+          />
+        )}
+        {!pinMethodGroup && (
+          <SliderInputFormField
+            name="overlapped_percent"
+            max={30}
+            min={0}
+            integer
+            label={t('flow.overlappedPercent')}
+            tooltip={t(
+              'flow.titleOverlappedPercentTip',
+              'Percentage of the previous text chunk appended to the next chunk. Tables and images are not overlapped.',
             )}
           />
         )}

@@ -123,7 +123,7 @@ func TestMigrateParserChunkerTokenizerConfig(t *testing.T) {
 		{name: "delimiter with backticks and unicode", input: "{\"delimiter\":\"`--`。？\"}", want: `{"GeneralChunker:SixApplesFall":{"delimiters":["` + "`--`" + `","。","？"]}}`},
 		{name: "delimiter on a title chunker", parser: "book", input: `{"delimiter":"\n"}`, want: `{}`},
 		{name: "context sizes need the general or token chunker", parser: "book", input: `{"table_context_size":10,"image_context_size":20}`, want: `{}`},
-		{name: "overlap on a title chunker", parser: "book", input: `{"overlapped_percent":0.29}`, want: `{}`},
+		{name: "overlap on a title chunker", parser: "book", input: `{"overlapped_percent":0.29}`, want: `{"TitleChunker:GrumpyGarlicsBake":{"overlapped_percent":0.29}}`},
 		{name: "parent child group", input: `{"parent_child":{"use_parent_child":true,"children_delimiter":"。"}}`, want: `{"GeneralChunker:SixApplesFall":{"parent_child":{"use_parent_child":true,"children_delimiter":"。"},"children_delimiters":["。"]}}`},
 		{name: "legacy parent child flags", input: `{"enable_children":true,"children_delimiter":"。；"}`, want: `{"GeneralChunker:SixApplesFall":{"parent_child":{"use_parent_child":true,"children_delimiter":"。；"},"children_delimiters":["。","；"]}}`},
 		{name: "parent child switched off", input: `{"enable_children":false}`, want: `{"GeneralChunker:SixApplesFall":{"parent_child":{"use_parent_child":false,"children_delimiter":"\n"},"children_delimiters":[]}}`},

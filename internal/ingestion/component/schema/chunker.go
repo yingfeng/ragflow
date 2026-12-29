@@ -359,6 +359,12 @@ type TitleChunkerParam struct {
 	// range is 128..8000.
 	ChunkTokenCap int `json:"chunk_token_cap"`
 
+	// OverlappedPercent is the overlap percentage in [0, 90] applied to the
+	// tail of each text chunk when building the next text chunk, mirroring
+	// TokenChunkerParam. A [0,1) fraction input is normalized to the [0,90]
+	// percentage scale by NormalizeOverlappedPercent / Validate.
+	OverlappedPercent float64 `json:"overlapped_percent"`
+
 	// TableContextSize and ImageContextSize are per-side media context budgets.
 	// Zero disables context; whole sentences may exceed a positive budget.
 	TableContextSize int `json:"table_context_size"`
@@ -376,6 +382,7 @@ func (TitleChunkerParam) Defaults() TitleChunkerParam {
 		IncludeHeadingContent: false,
 		RootChunkAsHeading:    false,
 		ChunkTokenCap:         512,
+		OverlappedPercent:     0,
 	}
 }
 
@@ -383,6 +390,12 @@ func (TitleChunkerParam) Defaults() TitleChunkerParam {
 // expressible in pure-data terms: when Method == "hierarchy" the
 // hierarchy depth and level config must be present.
 func (p *TitleChunkerParam) Validate() error {
+	if v := p.OverlappedPercent; 0 < v && v < 1 {
+		p.OverlappedPercent = math.Round(v * 100)
+	}
+	if p.OverlappedPercent < 0 || p.OverlappedPercent > 90 {
+		return errInvalidValue{Field: "overlapped_percent", Value: fmt.Sprintf("%v", p.OverlappedPercent)}
+	}
 	if p.TableContextSize < 0 {
 		return errInvalidValue{Field: "table_context_size", Value: fmt.Sprintf("%d", p.TableContextSize)}
 	}

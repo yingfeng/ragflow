@@ -401,6 +401,7 @@ func (d *DatasetService) SearchDatasets(ctx context.Context, req *service.Search
 			EmbeddingModel:             embeddingModel,
 			Highlight:                  req.Highlight,
 			Language:                   entity.KnowledgebasesLanguage(kbRecords),
+			AuxSearchMethod:            req.AuxSearchMethod,
 		}
 		if req.BoostEvidence {
 			retrievalReq.EvidenceQuery = question

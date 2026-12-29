@@ -362,6 +362,7 @@ func invokeHierarchy(parentCtx context.Context, db *gorm.DB, inputs map[string]a
 	if p.ChunkTokenCap > 0 {
 		chunks = enforceTitleTokenCap(chunks, prefixes, p.ChunkTokenCap)
 	}
+	chunks = applyTitleOverlap(chunks, p.OverlappedPercent, p.ChunkTokenCap)
 	common.Debug("chunker stage",
 		zap.String("component", "Chunker"),
 		zap.String("variant", "hierarchy"),

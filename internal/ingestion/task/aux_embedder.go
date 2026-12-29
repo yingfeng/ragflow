@@ -109,7 +109,7 @@ func init() {
 		modelCtx := permission.WithTenantID(ctx, tenantID)
 		var sparseFn, multiFn componentpkg.AuxEmbedFunc
 		if hasSparse {
-			sm, err := modelFactory.NewEmbeddingModel(modelCtx, *kb.SparseEmbdID)
+			sm, err := modelFactory.NewAuxEmbeddingModel(modelCtx, *kb.SparseEmbdID)
 			if err != nil {
 				return nil, nil, fmt.Errorf("resolve sparse embedding model %q: %w", *kb.SparseEmbdID, err)
 			}
@@ -118,7 +118,7 @@ func init() {
 			}
 		}
 		if hasMulti {
-			mm, err := modelFactory.NewEmbeddingModel(modelCtx, *kb.MultiVectorEmbdID)
+			mm, err := modelFactory.NewAuxEmbeddingModel(modelCtx, *kb.MultiVectorEmbdID)
 			if err != nil {
 				return nil, nil, fmt.Errorf("resolve multivector embedding model %q: %w", *kb.MultiVectorEmbdID, err)
 			}

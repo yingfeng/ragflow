@@ -170,6 +170,7 @@ function transformApiResponseToForm(
     root_chunk_as_heading: Boolean(apiData.root_chunk_as_heading),
     table_context_size: Number(apiData.table_context_size ?? 0),
     image_context_size: Number(apiData.image_context_size ?? 0),
+    overlapped_percent: Number(apiData.overlapped_percent ?? 0),
     hierarchyChunkTokenCap,
     groupChunkTokenCap,
     hierarchyRules,

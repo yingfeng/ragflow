@@ -21,6 +21,7 @@ export interface ITestRetrievalRequestBody {
   similarity_threshold: number;
   keywords_similarity_weight: number;
   rerank_id?: string;
+  aux_search_method?: string;
   highlight?: boolean;
   kb_id?: string[];
   meta_data_filter?: {

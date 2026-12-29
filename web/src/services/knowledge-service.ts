@@ -199,6 +199,7 @@ const chunkService = {
       knn_num_candidates: rest.knn_num_candidates,
       rerank_candidates_count: rest.rerank_candidates_count,
       rerank_id: rest.rerank_id,
+      aux_search_method: rest.aux_search_method,
       search_id: rest.search_id,
       keyword: rest.keyword,
       highlight: rest.highlight,

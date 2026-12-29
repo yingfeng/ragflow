@@ -287,6 +287,78 @@ func splitTitleChunkByCap(chunk map[string]any, prefix string, cap int) []map[st
 	return out
 }
 
+// titleOverlapTail returns the last pct percent of the visible runes of text
+// (position tags stripped), matching the rune-percentage overlap used by
+// TokenChunker and offline_tree/slicer.py.
+func titleOverlapTail(text string, pct float64) string {
+	if pct <= 0 {
+		return ""
+	}
+	runes := []rune(removeTag(text))
+	if len(runes) == 0 {
+		return ""
+	}
+	cut := int(float64(len(runes)) * (100.0 - pct) / 100.0)
+	if cut < 0 {
+		cut = 0
+	}
+	if cut >= len(runes) {
+		return ""
+	}
+	return string(runes[cut:])
+}
+
+func isTextTitleChunk(c map[string]any) bool {
+	return toStringOrDefault(c["doc_type_kwd"], "text") == "text"
+}
+
+// applyTitleOverlap prepends the tail of each text chunk to the next text
+// chunk so section boundaries do not lose context. The tail is taken from the
+// ORIGINAL previous chunk (no cascading overlap), media chunks (table/image)
+// neither source nor receive overlap, and the prepended prefix is trimmed so
+// the chunk_token_cap hard ceiling still holds. Figure offsets are shifted by
+// the prepended visible length so image references stay aligned.
+func applyTitleOverlap(chunks []map[string]any, pct float64, cap int) []map[string]any {
+	if pct <= 0 || len(chunks) < 2 {
+		return chunks
+	}
+	prevText := ""
+	prevIsText := false
+	for i := range chunks {
+		cur := chunks[i]
+		origText := toString(cur["text"])
+		curIsText := isTextTitleChunk(cur)
+		if prevIsText && curIsText {
+			overlap := titleOverlapTail(prevText, pct)
+			if overlap != "" {
+				const sep = "\n"
+				if cap > 0 {
+					runes := []rune(overlap)
+					for titleTokenCount(overlap+sep+origText) > cap {
+						if len(runes) == 0 {
+							overlap = ""
+							break
+						}
+						runes = runes[1:]
+						overlap = string(runes)
+					}
+				}
+				if overlap != "" {
+					cur["text"] = overlap + sep + origText
+					if figures, ok := cur[schema.ChunkFiguresKey].([]schema.ChunkFigure); ok && len(figures) > 0 {
+						cur[schema.ChunkFiguresKey] = shiftFigures(figures, visibleLength(overlap)+len(sep))
+					}
+					if _, hasTK := cur["tk_nums"]; hasTK {
+						cur["tk_nums"] = tokenizeStr(toString(cur["text"]))
+					}
+				}
+			}
+		}
+		prevText, prevIsText = origText, curIsText
+	}
+	return chunks
+}
+
 // shallowCopyChunk returns a shallow copy of c. Coordinate matrices
 // ([][]float64) are deliberately shared by reference between the source
 // chunk and its cap-split sub-chunks: nothing in the split or the downstream

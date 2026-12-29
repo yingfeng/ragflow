@@ -155,4 +155,36 @@ func TestAuxRetrievalNLPLive(t *testing.T) {
 	if len(outSparseOnly.IDs) == 0 || outSparseOnly.IDs[0] != "nlp-chunk-1" {
 		t.Errorf("expected nlp-chunk-1 for photosynthesis query, got %v", outSparseOnly.IDs)
 	}
+
+	// All named auxiliary search methods must produce valid Infinity queries
+	// and rank the quantum chunk first for the quantum question.
+	for _, method := range []string{
+		nlp.AuxMethodBM25,
+		nlp.AuxMethodBMSparse,
+		nlp.AuxMethodBM25MultiVector,
+		nlp.AuxMethodBMSparseMultiVector,
+		nlp.AuxMethodSparse,
+		nlp.AuxMethodSparseMultiVector,
+	} {
+		res, searchErr := svc.Search(ctx, &nlp.RetrievalSearchRequest{
+			Question:                  "how do quantum computers correct errors?",
+			TenantIDs:                 []string{tenantID},
+			KbIDs:                     []string{kbID},
+			Page:                      1,
+			PageSize:                  3,
+			SparseEmbeddingModel:      sModel,
+			MultiVectorEmbeddingModel: mModel,
+			AuxCandidatePool:          10,
+			AuxSearchMethod:           method,
+			Language:                  "English",
+		})
+		if searchErr != nil {
+			t.Errorf("nlp Search method=%s failed: %v", method, searchErr)
+			continue
+		}
+		if len(res.IDs) == 0 || res.IDs[0] != "nlp-chunk-0" {
+			t.Errorf("method=%s top ids=%v, want nlp-chunk-0 first", method, res.IDs)
+		}
+		t.Logf("method=%s ids=%v score=%v", method, res.IDs, res.Field[res.IDs[0]]["_score"])
+	}
 }

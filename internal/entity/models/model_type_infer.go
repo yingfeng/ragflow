@@ -108,6 +108,10 @@ func inferModelTypesByName(modelName string) []string {
 	}
 
 	switch {
+	case strings.Contains(lowerName, "racine-sparse"):
+		return []string{modelTypeEmbedding, modelTypeSparse}
+	case strings.Contains(lowerName, "racine-late"):
+		return []string{modelTypeEmbedding, modelTypeMultiVec}
 	case hasToken("rerank", "reranker"):
 		return []string{modelTypeRerank}
 	case hasToken("ocr"):

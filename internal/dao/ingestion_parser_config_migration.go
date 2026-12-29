@@ -1010,7 +1010,7 @@ func convertIngestionOverlappedPercent(config map[string]any, target builtinInge
 	if !ok || raw == nil {
 		return
 	}
-	if !target.acceptsChunkParams() {
+	if !target.acceptsChunkParams() && target.chunker != "TitleChunker" {
 		row.retire("overlapped_percent", fmt.Sprintf("%s has no overlap parameter", target.chunker))
 		return
 	}

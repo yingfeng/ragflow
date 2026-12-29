@@ -90,6 +90,8 @@ type SearchDatasetsRequest struct {
 	ReferenceMetadata        *ReferenceMetadata     `json:"reference_metadata,omitempty"`
 
 	KnowledgeCompilationScope string `json:"knowledge_compilation_scope,omitempty"`
+	// AuxSearchMethod selects the Infinity BM25 / sparse / MaxSim rerank method.
+	AuxSearchMethod string `json:"aux_search_method,omitempty"`
 }
 
 // ReferenceMetadata selects the document metadata attached to retrieved chunks.

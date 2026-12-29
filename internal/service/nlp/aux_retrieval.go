@@ -19,6 +19,7 @@ package nlp
 import (
 	"context"
 	"fmt"
+	"strings"
 
 	"ragflow/internal/common"
 	"ragflow/internal/engine/types"
@@ -27,6 +28,62 @@ import (
 
 // DefaultAuxCandidatePool is the coarse-recall pool size fused and MaxSim-reranked.
 const DefaultAuxCandidatePool = 100
+
+// Named auxiliary retrieval methods selectable by API callers (Infinity only).
+// Every method builds its coarse candidates from the enabled recall legs and
+// optionally reranks them by exact MaxSim (FUSION('match_tensor')).
+const (
+	AuxMethodAuto                     = "auto"
+	AuxMethodBM25                     = "bm25"
+	AuxMethodBMSparse                 = "bm25_sparse"
+	AuxMethodBM25MultiVector          = "bm25_multivector"
+	AuxMethodBMSparseMultiVector      = "bm25_sparse_multivector"
+	AuxMethodSparse                   = "sparse"
+	AuxMethodSparseMultiVector        = "sparse_multivector"
+	AuxMethodDenseBM25                = "dense_bm25"
+	AuxMethodDenseBM25MultiVector     = "dense_bm25_multivector"
+	AuxMethodDenseBMSparseMultiVector = "dense_bm25_sparse_multivector"
+)
+
+// AuxSearchPlan describes which recall legs and which final rerank stage a
+// retrieval method uses.
+type AuxSearchPlan struct {
+	BM25              bool
+	Sparse            bool
+	Dense             bool
+	MultiVectorRerank bool
+}
+
+// ResolveAuxSearchPlan maps a method name to its execution plan. An empty
+// string resolves to "auto" (all available legs + MaxSim rerank), preserving
+// the original default behaviour. Unknown names are rejected so callers do not
+// silently fall back to a different ranking.
+func ResolveAuxSearchPlan(method string) (AuxSearchPlan, error) {
+	switch strings.ToLower(strings.TrimSpace(method)) {
+	case "", AuxMethodAuto:
+		return AuxSearchPlan{BM25: true, Sparse: true, Dense: true, MultiVectorRerank: true}, nil
+	case AuxMethodBM25:
+		return AuxSearchPlan{BM25: true}, nil
+	case AuxMethodBMSparse:
+		return AuxSearchPlan{BM25: true, Sparse: true}, nil
+	case AuxMethodBM25MultiVector:
+		return AuxSearchPlan{BM25: true, MultiVectorRerank: true}, nil
+	case AuxMethodBMSparseMultiVector:
+		return AuxSearchPlan{BM25: true, Sparse: true, MultiVectorRerank: true}, nil
+	case AuxMethodSparse:
+		return AuxSearchPlan{Sparse: true}, nil
+	case AuxMethodSparseMultiVector:
+		return AuxSearchPlan{Sparse: true, MultiVectorRerank: true}, nil
+	case AuxMethodDenseBM25:
+		return AuxSearchPlan{BM25: true, Dense: true}, nil
+	case AuxMethodDenseBM25MultiVector:
+		return AuxSearchPlan{BM25: true, Dense: true, MultiVectorRerank: true}, nil
+	case AuxMethodDenseBMSparseMultiVector:
+		return AuxSearchPlan{BM25: true, Sparse: true, Dense: true, MultiVectorRerank: true}, nil
+	default:
+		return AuxSearchPlan{}, fmt.Errorf("unknown auxiliary search method %q", method)
+	}
+}
 
 // AuxRetrievalModels holds optional query-side encoders bound to a dataset.
 type AuxRetrievalModels struct {
@@ -111,4 +168,28 @@ func buildTensorRerankFusion(queryTensor [][]float64, kCandidates, topN int) *ty
 			"beta":          0,
 		},
 	}
+}
+
+// assembleAuxMatchExprs builds the ordered engine expression chain for one
+// auxiliary search plan: enabled recall legs first, an RRF fusion when more
+// than one leg is present, and a final exact-MaxSim rerank over the coarse
+// candidate pool when requested.
+func assembleAuxMatchExprs(plan AuxSearchPlan, matchText interface{}, sparseExpr *types.MatchSparseExpr, denseExpr interface{}, queryTensor [][]float64, candidatePool int) []interface{} {
+	exprs := make([]interface{}, 0, 5)
+	if plan.BM25 && matchText != nil {
+		exprs = append(exprs, matchText)
+	}
+	if plan.Sparse && sparseExpr != nil {
+		exprs = append(exprs, sparseExpr)
+	}
+	if plan.Dense && denseExpr != nil {
+		exprs = append(exprs, denseExpr)
+	}
+	if len(exprs) >= 2 {
+		exprs = append(exprs, buildAuxRRFFusion(candidatePool))
+	}
+	if plan.MultiVectorRerank && len(queryTensor) > 0 && len(exprs) > 0 {
+		exprs = append(exprs, buildTensorRerankFusion(queryTensor, candidatePool, candidatePool))
+	}
+	return exprs
 }

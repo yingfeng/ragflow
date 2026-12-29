@@ -342,6 +342,12 @@ function transformTitleChunkerConfigToForm(
     }
   }
 
+  // Convert overlapped_percent from the 0-1 DSL scale to the 0-100 form scale
+  // (matching the token chunker's transformTokenChunkerConfigToForm).
+  if (typeof config.overlapped_percent === 'number') {
+    result.overlapped_percent = Math.round(config.overlapped_percent * 100);
+  }
+
   // Clean up DSL-only fields
   delete result.hierarchy;
   delete result.levels;
@@ -475,6 +481,7 @@ export function transformFormConfigToApi(
           'chunk_token_cap',
           'hierarchyChunkTokenCap',
           'groupChunkTokenCap',
+          'overlapped_percent',
         ]) as any,
       );
     default:

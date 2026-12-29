@@ -462,6 +462,7 @@ func (s *ChunkService) RetrievalTest(ctx context.Context, req *service.Retrieval
 			EmbeddingModel:             embeddingModel,
 			Highlight:                  req.Highlight,
 			Language:                   entity.KnowledgebasesLanguage(kbRecords),
+			AuxSearchMethod:            req.AuxSearchMethod,
 		}
 
 		retrievalResult, retrievalErr := nlp.NewRetrievalService(s.docEngine, s.documentDAO).Retrieval(ctx, retrievalReq)

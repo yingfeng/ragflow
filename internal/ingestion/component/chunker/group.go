@@ -202,6 +202,7 @@ func chunkFromRecords(parentCtx context.Context, db *gorm.DB, upstream schema.Ch
 	if tokenCap > 0 {
 		chunks = enforceTitleTokenCap(chunks, nil, tokenCap)
 	}
+	chunks = applyTitleOverlap(chunks, p.OverlappedPercent, tokenCap)
 	common.Debug("chunker stage",
 		zap.String("component", "Chunker"),
 		zap.String("variant", "group"),

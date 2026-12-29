@@ -45,6 +45,7 @@ type RetrievalTestRequest struct {
 	Highlight              *bool                  `json:"highlight,omitempty"`
 	SimilarityThreshold    *float64               `json:"similarity_threshold,omitempty"`
 	VectorSimilarityWeight *float64               `json:"vector_similarity_weight,omitempty"`
+	AuxSearchMethod        string                 `json:"aux_search_method,omitempty"`
 }
 
 // RetrievalTestResponse retrieval test response

@@ -62,7 +62,10 @@ func resolveAuxEmbeddingRef(ctx context.Context, mf *service.ModelFactory, rawRe
 	if !hasType {
 		return nil, fmt.Errorf("model %q is not declared with model type %q", rawRef, requiredType.String())
 	}
-	info, err := mf.ResolveInfo(ctx, entity.ModelTypeEmbedding, rawRef)
+	// Auxiliary models may be declared as ["embedding","sparse"] or as
+	// ["sparse"] alone, so do not require the generic embedding bit here;
+	// the requiredType check above already enforces the aux capability.
+	info, err := mf.ResolveInfo(ctx, 0, rawRef)
 	if err != nil {
 		return nil, fmt.Errorf("resolve %s model %q: %w", requiredType.String(), rawRef, err)
 	}

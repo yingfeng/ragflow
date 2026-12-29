@@ -115,6 +115,9 @@ type RetrievalRequest struct {
 	DisableAuxRetrieval bool
 	// AuxCandidatePool sets the coarse pool size reranked by match_tensor (default 100).
 	AuxCandidatePool int
+	// AuxSearchMethod selects the auxiliary retrieval method (see ResolveAuxSearchPlan).
+	// Empty means "auto" (all available legs + MaxSim rerank).
+	AuxSearchMethod string
 }
 
 // appendSelectFields returns base plus the extra columns, keeping base's order
@@ -516,6 +519,7 @@ func (s *RetrievalService) Retrieval(ctx context.Context, req *RetrievalRequest)
 		SparseEmbeddingModel:      sparseModel,
 		MultiVectorEmbeddingModel: multiModel,
 		AuxCandidatePool:          req.AuxCandidatePool,
+		AuxSearchMethod:           req.AuxSearchMethod,
 	}
 	searchResult, err := s.Search(ctx, searchReq)
 	if err != nil {
@@ -1047,6 +1051,7 @@ type RetrievalSearchRequest struct {
 	SparseEmbeddingModel      *models.EmbeddingModel
 	MultiVectorEmbeddingModel *models.EmbeddingModel
 	AuxCandidatePool          int
+	AuxSearchMethod           string
 }
 
 func buildInfinityFusionExpr(topn int, vectorSimilarityWeight *float64) *types.FusionExpr {
@@ -1239,9 +1244,14 @@ func (s *RetrievalService) Search(ctx context.Context, req *RetrievalSearchReque
 			kwds[k] = struct{}{}
 		}
 
-		useSparse := req.SparseEmbeddingModel != nil && !req.VectorOnly
-		useMulti := req.MultiVectorEmbeddingModel != nil && !req.VectorOnly
+		plan, planErr := ResolveAuxSearchPlan(req.AuxSearchMethod)
+		if planErr != nil {
+			return nil, planErr
+		}
+		useSparse := plan.Sparse && req.SparseEmbeddingModel != nil && !req.VectorOnly
+		useMulti := plan.MultiVectorRerank && req.MultiVectorEmbeddingModel != nil && !req.VectorOnly
 		useAux := useSparse || useMulti
+		useDense := plan.Dense && req.EmbeddingModel != nil && !req.VectorOnly
 
 		// Check if EmbeddingModel is available
 		if req.EmbeddingModel == nil && !useAux {
@@ -1282,14 +1292,8 @@ func (s *RetrievalService) Search(ctx context.Context, req *RetrievalSearchReque
 				queryTensor = mdata.TokenEmbeddings
 			}
 
-			matchExprs := make([]interface{}, 0, 5)
-			if matchText != nil {
-				matchExprs = append(matchExprs, matchText)
-			}
-			if sparseExpr != nil {
-				matchExprs = append(matchExprs, sparseExpr)
-			}
-			if req.EmbeddingModel != nil {
+			var denseExpr interface{}
+			if useDense {
 				similarityForGetVector := req.SimilarityThreshold
 				if similarityForGetVector <= 0 {
 					similarityForGetVector = 0.1
@@ -1298,17 +1302,11 @@ func (s *RetrievalService) Search(ctx context.Context, req *RetrievalSearchReque
 				if vecErr != nil {
 					return nil, fmt.Errorf("GetVector failed: %w", vecErr)
 				}
-				matchExprs = append(matchExprs, matchDense)
-				queryVector = matchDense.EmbeddingData
+				denseExpr = matchDense
 			}
 			// RRF combines heterogeneous BM25 / SPLADE / dense rankings without
 			// scale tuning; then match_tensor reranks top `candidatePool` by MaxSim.
-			if len(matchExprs) >= 2 {
-				matchExprs = append(matchExprs, buildAuxRRFFusion(candidatePool))
-			}
-			if len(queryTensor) > 0 && len(matchExprs) > 0 {
-				matchExprs = append(matchExprs, buildTensorRerankFusion(queryTensor, candidatePool, candidatePool))
-			}
+			matchExprs := assembleAuxMatchExprs(plan, matchText, sparseExpr, denseExpr, queryTensor, candidatePool)
 			if len(matchExprs) == 0 {
 				matchExprs = append(matchExprs, matchText)
 			}

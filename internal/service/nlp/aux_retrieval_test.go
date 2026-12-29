@@ -17,9 +17,11 @@
 package nlp
 
 import (
+	"fmt"
 	"testing"
 
 	"ragflow/internal/common"
+	"ragflow/internal/engine/types"
 	"ragflow/internal/entity/models"
 
 	infinity "github.com/infiniflow/infinity-go-sdk"
@@ -56,5 +58,89 @@ func TestBuildSparseMatchFromData(t *testing.T) {
 	expr := buildSparseMatchFromData(common.SparseVectorColumnName, data, 50)
 	if expr == nil || len(expr.Indices) != 2 || expr.Indices[0] != 1 || expr.TopN != 50 || expr.DistanceType != "ip" {
 		t.Fatalf("unexpected sparse match expr: %+v", expr)
+	}
+}
+
+func TestResolveAuxSearchPlan(t *testing.T) {
+	cases := []struct {
+		method string
+		want   AuxSearchPlan
+	}{
+		{"", AuxSearchPlan{BM25: true, Sparse: true, Dense: true, MultiVectorRerank: true}},
+		{"AUTO", AuxSearchPlan{BM25: true, Sparse: true, Dense: true, MultiVectorRerank: true}},
+		{AuxMethodBM25, AuxSearchPlan{BM25: true}},
+		{AuxMethodBMSparse, AuxSearchPlan{BM25: true, Sparse: true}},
+		{AuxMethodBM25MultiVector, AuxSearchPlan{BM25: true, MultiVectorRerank: true}},
+		{AuxMethodBMSparseMultiVector, AuxSearchPlan{BM25: true, Sparse: true, MultiVectorRerank: true}},
+		{AuxMethodSparse, AuxSearchPlan{Sparse: true}},
+		{AuxMethodSparseMultiVector, AuxSearchPlan{Sparse: true, MultiVectorRerank: true}},
+		{AuxMethodDenseBM25, AuxSearchPlan{BM25: true, Dense: true}},
+		{AuxMethodDenseBM25MultiVector, AuxSearchPlan{BM25: true, Dense: true, MultiVectorRerank: true}},
+		{AuxMethodDenseBMSparseMultiVector, AuxSearchPlan{BM25: true, Sparse: true, Dense: true, MultiVectorRerank: true}},
+	}
+	for _, tc := range cases {
+		got, err := ResolveAuxSearchPlan(tc.method)
+		if err != nil {
+			t.Errorf("ResolveAuxSearchPlan(%q): %v", tc.method, err)
+			continue
+		}
+		if got != tc.want {
+			t.Errorf("ResolveAuxSearchPlan(%q) = %+v, want %+v", tc.method, got, tc.want)
+		}
+	}
+	if _, err := ResolveAuxSearchPlan("bm25_unknown"); err == nil {
+		t.Fatal("expected error for unknown aux search method")
+	}
+}
+
+func TestAssembleAuxMatchExprs(t *testing.T) {
+	matchText := "MATCH TEXT"
+	sparseExpr := &types.MatchSparseExpr{VectorColumnName: common.SparseVectorColumnName}
+	denseExpr := "MATCH DENSE"
+	queryTensor := [][]float64{{0.1, 0.2}}
+
+	cases := []struct {
+		method string
+		want   []string
+	}{
+		{AuxMethodBM25, []string{"text"}},
+		{AuxMethodBMSparse, []string{"text", "sparse", "rrf"}},
+		{AuxMethodBM25MultiVector, []string{"text", "match_tensor"}},
+		{AuxMethodBMSparseMultiVector, []string{"text", "sparse", "rrf", "match_tensor"}},
+		{AuxMethodSparse, []string{"sparse"}},
+		{AuxMethodSparseMultiVector, []string{"sparse", "match_tensor"}},
+		{AuxMethodDenseBM25, []string{"text", "dense", "rrf"}},
+		{AuxMethodDenseBM25MultiVector, []string{"text", "dense", "rrf", "match_tensor"}},
+		{AuxMethodDenseBMSparseMultiVector, []string{"text", "sparse", "dense", "rrf", "match_tensor"}},
+	}
+	for _, tc := range cases {
+		plan, err := ResolveAuxSearchPlan(tc.method)
+		if err != nil {
+			t.Fatalf("ResolveAuxSearchPlan(%q): %v", tc.method, err)
+		}
+		exprs := assembleAuxMatchExprs(plan, matchText, sparseExpr, denseExpr, queryTensor, 32)
+		var got []string
+		for _, e := range exprs {
+			switch v := e.(type) {
+			case string:
+				if v == "MATCH TEXT" {
+					got = append(got, "text")
+				} else {
+					got = append(got, "dense")
+				}
+			case *types.MatchSparseExpr:
+				got = append(got, "sparse")
+			case *types.FusionExpr:
+				got = append(got, v.Method)
+				if v.Method == "match_tensor" && v.FusionParams["k_candidates"] != 32 {
+					t.Errorf("%s: k_candidates = %v, want 32", tc.method, v.FusionParams["k_candidates"])
+				}
+			default:
+				t.Errorf("%s: unexpected expr type %T", tc.method, e)
+			}
+		}
+		if fmt.Sprint(got) != fmt.Sprint(tc.want) {
+			t.Errorf("%s: exprs = %v, want %v", tc.method, got, tc.want)
+		}
 	}
 }

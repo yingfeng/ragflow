@@ -828,6 +828,21 @@ Example: A 1 KB message with 1024-dim embedding uses ~9 KB. The 5 MB default lim
       testText: 'Test text',
       testTextPlaceholder: 'Input your question here!',
       testIntegerValidation: 'Please enter an integer',
+      auxSearchMethod: 'Auxiliary retrieval method',
+      auxSearchMethodTip:
+        'Infinity-only BM25 / SPLADE sparse / late-interaction MaxSim rerank combinations. "auto" uses all configured signals.',
+      auxMethod: {
+        auto: 'Auto (all configured signals)',
+        bm25: 'BM25',
+        bm25_sparse: 'BM25 + sparse embedding (RRF)',
+        bm25_multivector: 'BM25 + multivector reranker (MaxSim)',
+        bm25_sparse_multivector: 'BM25 + sparse + multivector reranker',
+        sparse: 'Sparse embedding',
+        sparse_multivector: 'Sparse + multivector reranker',
+        dense_bm25: 'Dense + BM25',
+        dense_bm25_multivector: 'Dense + BM25 + multivector reranker',
+        dense_bm25_sparse_multivector: 'Dense + BM25 + sparse + multivector reranker',
+      },
       testingLabel: 'Run',
       similarity: 'Hybrid similarity',
       termSimilarity: 'Term similarity',
@@ -4002,6 +4017,8 @@ Example: Virtual Hosted Style`,
       chunkTokenCap: 'Chunk token cap',
       chunkTokenCapTip:
         'Maximum tokens per text chunk. Chunks exceeding the cap are re-split on sentence boundaries; boundary-less runs are hard-split. Tables and images are not split.',
+      titleOverlappedPercentTip:
+        'Percentage of the previous text chunk appended to the next chunk. Tables and images are not overlapped.',
       rootAsHeading: 'Set first chunk as global context',
       rootAsHeadingTip:
         'Treats the first split as a global heading to maintain consistent context across the document hierarchy. Ideal for resumes where the first section identifies the subject.',

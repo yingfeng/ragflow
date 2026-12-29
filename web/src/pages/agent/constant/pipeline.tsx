@@ -294,6 +294,7 @@ export const initialTitleChunkerValues = {
   image_context_size: 0,
   hierarchyChunkTokenCap: 512,
   groupChunkTokenCap: 512,
+  overlapped_percent: 0,
   hierarchyRules: cloneDeep(originalRules),
   groupRules: cloneDeep(originalRules),
 };

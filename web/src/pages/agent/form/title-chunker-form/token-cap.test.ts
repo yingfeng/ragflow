@@ -18,6 +18,10 @@ import { TitleChunkerMethod } from '../../constant/pipeline';
 import { transformTitleChunkerParams } from '../../utils';
 import { FormSchema } from './index';
 import { transformApiResponseToForm } from './hook';
+import {
+  transformApiConfigToForm,
+  transformFormConfigToApi,
+} from '@/utils/pipeline-operator';
 
 describe('title chunk token cap', () => {
   it.each([128, 512, 8000])('accepts cap %i', (cap) => {
@@ -54,5 +58,36 @@ describe('title chunk token cap', () => {
     expect(
       transformTitleChunkerParams(FormSchema.parse(values)).chunk_token_cap,
     ).toBe(512);
+  });
+});
+
+describe('title chunk overlap', () => {
+  it('round trips overlapped_percent between the form (0-90) and DSL (0-1)', () => {
+    for (const operator of ['TitleChunker', 'ManualChunker']) {
+      const loaded = transformApiConfigToForm(operator, {
+        method: 'group',
+        hierarchy: 0,
+        levels: [['^# ']],
+        overlapped_percent: 0.3,
+      });
+      expect(loaded.overlapped_percent).toBe(30);
+      const parsed = FormSchema.parse(transformApiResponseToForm(loaded));
+      const saved = transformFormConfigToApi(operator, parsed);
+      if (operator === 'TitleChunker') {
+        expect(saved.overlapped_percent).toBeCloseTo(0.3);
+      } else {
+        expect(saved).not.toHaveProperty('overlapped_percent');
+      }
+    }
+  });
+
+  it('defaults overlap to 0 and rejects out-of-range values', () => {
+    const values = transformApiResponseToForm({
+      method: TitleChunkerMethod.Hierarchy,
+    });
+    expect(values.overlapped_percent).toBe(0);
+    expect(FormSchema.safeParse(values).success).toBe(true);
+    expect(FormSchema.safeParse({ ...values, overlapped_percent: 91 }).success).toBe(false);
+    expect(FormSchema.safeParse({ ...values, overlapped_percent: -1 }).success).toBe(false);
   });
 });

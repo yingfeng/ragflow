@@ -120,6 +120,9 @@ func (p *titleChunkerParam) Update(conf map[string]any) error {
 	if v, ok := schema.NumericFromAny(conf["chunk_token_cap"]); ok {
 		p.TitleChunkerParam.ChunkTokenCap = int(v)
 	}
+	if v, ok := conf["overlapped_percent"]; ok {
+		p.TitleChunkerParam.OverlappedPercent = schema.NormalizeOverlappedPercent(v)
+	}
 	for _, field := range []struct {
 		name   string
 		target *int

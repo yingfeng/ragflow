@@ -405,6 +405,7 @@ var createDatasetAllowedFields = map[string]bool{
 	"name": true, "embedding_model": true, "parser_config": true,
 	"language": true, "permission": true, "parser_id": true,
 	"pipeline_id": true, "pipeline_version_id": true, "parse_type": true,
+	"sparse_embd_id": true, "multivector_embd_id": true,
 }
 
 // updateDatasetAllowedFields is the allowed JSON field set for dataset updates.

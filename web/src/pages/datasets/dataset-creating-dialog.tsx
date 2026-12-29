@@ -55,6 +55,7 @@ import { useEffect, useState } from 'react';
 import { useForm, useWatch } from 'react-hook-form';
 import { useTranslation } from 'react-i18next';
 import { z } from 'zod';
+import { AuxEmbeddingModelItem } from '../dataset/setting/aux-embedding-form-field';
 import { EmbeddingModelItem } from '../dataset/setting/common-item';
 
 const FormId = 'dataset-creating-form';
@@ -108,6 +109,8 @@ export function InputForm({ onOk, loading }: InputFormProps) {
           message: t('knowledgeConfiguration.embeddingModelPlaceholder'),
         })
         .trim(),
+      sparse_embd_id: z.string().optional(),
+      multivector_embd_id: z.string().optional(),
       parser_id: z.string().optional(),
       pipeline_id: z.string().optional(),
       pipeline_version_id: z.string().optional(),
@@ -155,6 +158,8 @@ export function InputForm({ onOk, loading }: InputFormProps) {
       pipeline_id: '',
       pipeline_version_id: '',
       embedding_model: defaultModelDictionary?.embd_id,
+      sparse_embd_id: '',
+      multivector_embd_id: '',
       source_kind: 'standard',
       source_path: '',
       source_recursive: true,
@@ -280,6 +285,14 @@ export function InputForm({ onOk, loading }: InputFormProps) {
       parseType === ParseType.BuiltIn
         ? omit(datasetFields, ['pipeline_id', 'pipeline_version_id'])
         : omit(datasetFields, ['parser_id']);
+    // Empty aux selectors are omitted so non-Infinity engines do not reject
+    // dataset creation with an unsupported-engine error.
+    if (!nextData.sparse_embd_id) {
+      delete nextData.sparse_embd_id;
+    }
+    if (!nextData.multivector_embd_id) {
+      delete nextData.multivector_embd_id;
+    }
     if (parserConfig) {
       nextData.parser_config = parserConfig;
     }
@@ -570,6 +583,18 @@ export function InputForm({ onOk, loading }: InputFormProps) {
           )}
 
           <EmbeddingModelItem line={2} isEdit={false} />
+          <AuxEmbeddingModelItem
+            name="sparse_embd_id"
+            label={t('knowledgeConfiguration.sparseEmbeddingModel')}
+            tooltip={t('knowledgeConfiguration.sparseEmbeddingModelTip')}
+            testId="ds-create-sparse-embd-select"
+          />
+          <AuxEmbeddingModelItem
+            name="multivector_embd_id"
+            label={t('knowledgeConfiguration.multiVectorEmbeddingModel')}
+            tooltip={t('knowledgeConfiguration.multiVectorEmbeddingModelTip')}
+            testId="ds-create-multivector-embd-select"
+          />
           <FormField
             control={form.control}
             name={parseType === ParseType.BuiltIn ? 'parser_id' : 'pipeline_id'}

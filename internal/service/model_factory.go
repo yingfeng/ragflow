@@ -161,6 +161,17 @@ func (f *ModelFactory) NewEmbeddingModel(ctx context.Context, modelRef string) (
 	return embeddingModelFromTarget(ctx, target), nil
 }
 
+// NewAuxEmbeddingModel resolves a sparse or multivector embedding model without
+// requiring the generic embedding bit. The caller validates that the model
+// declares the required auxiliary type before use.
+func (f *ModelFactory) NewAuxEmbeddingModel(ctx context.Context, modelRef string) (*modelModule.EmbeddingModel, error) {
+	target, err := f.resolveConfig(ctx, 0, modelRef)
+	if err != nil {
+		return nil, err
+	}
+	return embeddingModelFromTarget(ctx, target), nil
+}
+
 // NewDefaultEmbeddingModel constructs the tenant's configured default embedding model.
 func (f *ModelFactory) NewDefaultEmbeddingModel(ctx context.Context) (*modelModule.EmbeddingModel, error) {
 	target, err := f.resolveDefaultConfig(ctx, entity.ModelTypeEmbedding)

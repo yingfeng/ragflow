@@ -764,6 +764,21 @@ export default {
       testText: '测试文本',
       testTextPlaceholder: '请输入问题...',
       testIntegerValidation: '请输入整数',
+      auxSearchMethod: '辅助检索方式',
+      auxSearchMethodTip:
+        '仅 Infinity 支持：BM25 / SPLADE 稀疏 / 晚交互 MaxSim 重排组合；“auto” 使用所有已配置的信号。',
+      auxMethod: {
+        auto: '自动（全部已配置信号）',
+        bm25: 'BM25',
+        bm25_sparse: 'BM25 + 稀疏向量（RRF）',
+        bm25_multivector: 'BM25 + 多向量重排（MaxSim）',
+        bm25_sparse_multivector: 'BM25 + 稀疏 + 多向量重排',
+        sparse: '稀疏向量',
+        sparse_multivector: '稀疏 + 多向量重排',
+        dense_bm25: '稠密 + BM25',
+        dense_bm25_multivector: '稠密 + BM25 + 多向量重排',
+        dense_bm25_sparse_multivector: '稠密 + BM25 + 稀疏 + 多向量重排',
+      },
       testingLabel: '运行',
       similarity: '混合相似度',
       termSimilarity: '关键词相似度',
@@ -3503,6 +3518,8 @@ NER：使用 spaCy NER 和基于规则的关键词提取来抽取 Entities 和 R
       chunkTokenCap: '分块 Token 上限',
       chunkTokenCapTip:
         '每个文本分块允许的最大 Token 数。超过上限的文本块将按照句子边界重新拆分，仍超限时硬切；表格和图片不参与拆分。',
+      titleOverlappedPercentTip:
+        '前一个文本分块尾部追加到下一个分块的比例；表格和图片不参与重叠。',
       rootAsHeading: '将首个分块设为全局上下文',
       rootAsHeadingTip:
         '将首个切片设为全局标题，以确保整个文档层级结构中拥有一致的上下文信息。该功能尤其适用于首段包含关键信息的简历。',

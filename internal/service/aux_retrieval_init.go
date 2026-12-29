@@ -88,7 +88,7 @@ func init() {
 			if tid := seenSparse[ref]; tid != "" {
 				modelCtx = permission.WithTenantID(ctx, tid)
 			}
-			sm, err := mf.NewEmbeddingModel(modelCtx, ref)
+			sm, err := mf.NewAuxEmbeddingModel(modelCtx, ref)
 			if err != nil {
 				return nil, fmt.Errorf("resolve sparse query model %q: %w", ref, err)
 			}
@@ -100,7 +100,7 @@ func init() {
 			if tid := seenMulti[ref]; tid != "" {
 				modelCtx = permission.WithTenantID(ctx, tid)
 			}
-			mm, err := mf.NewEmbeddingModel(modelCtx, ref)
+			mm, err := mf.NewAuxEmbeddingModel(modelCtx, ref)
 			if err != nil {
 				return nil, fmt.Errorf("resolve multivector query model %q: %w", ref, err)
 			}

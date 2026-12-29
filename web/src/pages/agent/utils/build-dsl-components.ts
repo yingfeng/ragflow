@@ -285,6 +285,7 @@ export const buildDslComponentsByGraph = (
               'chunk_token_cap',
               'hierarchyChunkTokenCap',
               'groupChunkTokenCap',
+              'overlapped_percent',
             ]) as any,
           );
           break;

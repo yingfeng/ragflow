@@ -21,6 +21,8 @@ import { useForm, useWatch } from 'react-hook-form';
 import { z } from 'zod';
 
 import { CrossLanguageFormField } from '@/components/cross-language-form-field';
+import { SelectWithSearch } from '@/components/originui/select-with-search';
+import { RAGFlowFormItem } from '@/components/ragflow-form';
 import { NextMessageInput } from '@/components/message-input/next';
 import { RerankCandidatesCountFormField } from '@/components/rerank-candidates-count-item';
 import {
@@ -77,6 +79,7 @@ export default function TestingForm({
         .int(integerValidationMessage)
         .min(64)
         .max(256),
+      aux_search_method: z.string().optional(),
     })
     .refine((values) => values.rerank_candidates_count >= values.page_size, {
       message: t('chat.rerankCandidatesCountValidation'),
@@ -91,6 +94,7 @@ export default function TestingForm({
       dataset_ids: [knowledgeBaseId],
       page_size: 10,
       rerank_candidates_count: 64,
+      aux_search_method: 'auto',
     },
   });
 
@@ -126,6 +130,32 @@ export default function TestingForm({
             ></CrossLanguageFormField>
             <MetadataFilter prefix=""></MetadataFilter>
             <RerankCandidatesCountFormField></RerankCandidatesCountFormField>
+            <RAGFlowFormItem
+              name="aux_search_method"
+              label={t('knowledgeDetails.auxSearchMethod')}
+              tooltip={t('knowledgeDetails.auxSearchMethodTip')}
+              horizontal
+            >
+              <SelectWithSearch
+                options={[
+                  'auto',
+                  'bm25',
+                  'bm25_sparse',
+                  'bm25_multivector',
+                  'bm25_sparse_multivector',
+                  'sparse',
+                  'sparse_multivector',
+                  'dense_bm25',
+                  'dense_bm25_multivector',
+                  'dense_bm25_sparse_multivector',
+                ].map((method) => ({
+                  label: t(`knowledgeDetails.auxMethod.${method}`),
+                  value: method,
+                }))}
+                triggerClassName="w-full"
+                testId="ds-testing-aux-search-method-select"
+              />
+            </RAGFlowFormItem>
             <TopSelectFormItem></TopSelectFormItem>
           </section>
         </div>

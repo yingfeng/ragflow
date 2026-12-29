@@ -187,6 +187,9 @@ export function transformTitleChunkerParams(
     root_chunk_as_heading: Boolean(params.root_chunk_as_heading),
     table_context_size: Number(params.table_context_size ?? 0),
     image_context_size: Number(params.image_context_size ?? 0),
+    ...(params.overlapped_percent === undefined || params.overlapped_percent === null
+      ? {}
+      : { overlapped_percent: Number(params.overlapped_percent) / 100 }),
     ...(chunkTokenCap === undefined || chunkTokenCap === null
       ? {}
       : { chunk_token_cap: Number(chunkTokenCap) }),
