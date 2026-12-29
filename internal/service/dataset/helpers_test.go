@@ -163,9 +163,8 @@ func TestValidateDatasetAvatar_Valid(t *testing.T) {
 // --- validateDatasetEmbeddingModel ---
 
 func TestValidateDatasetEmbeddingModel_Empty(t *testing.T) {
-	err := validateDatasetEmbeddingModel("")
-	if err == nil {
-		t.Fatal("expected error for empty model")
+	if err := validateDatasetEmbeddingModel(""); err != nil {
+		t.Fatalf("expected nil for empty (disabled) dense model, got %v", err)
 	}
 }
 

@@ -537,7 +537,7 @@ func validateEmbeddingModels(ctx context.Context, db *gorm.DB, kbs []*entity.Kno
 // name) retrieve together.
 func knowledgebaseEmbeddingKey(ctx context.Context, db *gorm.DB, kb *entity.Knowledgebase, names *transaction.EmbeddingBaseNameResolver) string {
 	if strings.TrimSpace(kb.EmbdID) == "" {
-		return "default:" + strings.TrimSpace(kb.TenantID)
+		return "no-dense"
 	}
 	return "embedding:" + names.Resolve(ctx, db, kb)
 }
@@ -546,6 +546,9 @@ func (a *NLPRetrievalAdapter) resolveEmbeddingModel(
 	ctx context.Context,
 	kb *entity.Knowledgebase,
 ) (*modelModule.EmbeddingModel, error) {
+	if kb == nil || strings.TrimSpace(kb.EmbdID) == "" {
+		return nil, nil
+	}
 	if a == nil || a.modelConstructors.Embedding == nil {
 		return nil, fmt.Errorf("retrieval: embedding model constructor is not configured")
 	}

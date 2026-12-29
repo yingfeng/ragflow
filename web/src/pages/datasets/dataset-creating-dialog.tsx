@@ -103,12 +103,7 @@ export function InputForm({ onOk, loading }: InputFormProps) {
         })
         .trim(),
       parse_type: z.nativeEnum(ParseType).optional(),
-      embedding_model: z
-        .string()
-        .min(1, {
-          message: t('knowledgeConfiguration.embeddingModelPlaceholder'),
-        })
-        .trim(),
+      embedding_model: z.string().trim().optional(),
       sparse_embd_id: z.string().optional(),
       multivector_embd_id: z.string().optional(),
       parser_id: z.string().optional(),
@@ -309,9 +304,14 @@ export function InputForm({ onOk, loading }: InputFormProps) {
   }
 
   // Backfill the default embedding model once the async query resolves, but
-  // never overwrite a model the user has already picked.
+  // never overwrite a model the user has already picked or explicitly cleared.
   useEffect(() => {
-    if (defaultModelDictionary?.embd_id && !form.getValues('embedding_model')) {
+    const state = form.getFieldState('embedding_model');
+    if (
+      defaultModelDictionary?.embd_id &&
+      !state.isDirty &&
+      !form.getValues('embedding_model')
+    ) {
       form.setValue('embedding_model', defaultModelDictionary.embd_id);
     }
   }, [defaultModelDictionary, form]);

@@ -254,27 +254,10 @@ func (d *DatasetService) CreateDataset(ctx context.Context, req *service.CreateD
 
 	modelFactory := service.NewModelFactory()
 	modelCtx := permission.WithTenantID(ctx, tenantID)
+	// Dense embedding is optional: omitting embedding_model (or passing "") leaves
+	// the dataset without a dense model rather than silently binding the tenant
+	// default, so ingestion and retrieval never call an unselected service.
 	embdID, tenantEmbdID := "", ""
-	if embeddingModel == "" {
-		// A gp- default must round-trip unchanged into both columns. Resolving
-		// it here would pin the dataset to whichever member the picker chose and
-		// strip the group's failover provenance.
-		if defaultRef, refErr := modelFactory.DefaultModelReference(modelCtx, entity.ModelTypeEmbedding); refErr == nil {
-			if _, isGroup := common.ParseGroupModelRef(defaultRef); isGroup {
-				embdID = defaultRef
-				tenantEmbdID = defaultRef
-			}
-		}
-		if tenantEmbdID == "" {
-			embeddingInfo, embeddingErr := modelFactory.ResolveDefaultInfo(modelCtx, entity.ModelTypeEmbedding)
-			if embeddingErr == nil {
-				embdID = service.ModelReference(embeddingInfo)
-				tenantEmbdID = embeddingInfo.ID
-			} else if !errors.Is(embeddingErr, service.ErrNoDefaultModel) {
-				return nil, common.CodeServerError, embeddingErr
-			}
-		}
-	}
 	if embeddingModel != "" {
 		ok, message := d.verifyEmbeddingAvailability(ctx, embeddingModel, tenantID)
 		if !ok {

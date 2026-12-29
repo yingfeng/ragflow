@@ -44,10 +44,11 @@ export const EmbeddingSelect = ({
       <ModelTreeSelect
         modelTypes={ModelTypeMap.embd_id}
         onChange={async (value) => {
+          const nextValue = value ?? '';
           const oldValue = field.value;
-          field.onChange(value);
-          if (isEdit && disabled && value.trim()) {
-            const res = await checkKbEmbedding(value);
+          field.onChange(nextValue);
+          if (isEdit && disabled && nextValue.trim()) {
+            const res = await checkKbEmbedding(nextValue);
             if (res?.code !== 0) {
               field.onChange(oldValue);
             }
@@ -57,6 +58,7 @@ export const EmbeddingSelect = ({
         accessUserId={accessUserId}
         disabled={(disabled && !isEdit) || checking}
         value={field.value}
+        allowClear
         placeholder={t('embeddingModelPlaceholder')}
         testId={testId}
         className={cn({ 'opacity-60': checking })}

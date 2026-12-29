@@ -298,8 +298,8 @@ type KnowledgebaseListItem struct {
 	Pagerank               int64   `json:"pagerank"`
 	EmbdID                 string  `json:"embd_id"`
 	TenantEmbdID           *string `json:"tenant_embd_id,omitempty"`
-	SparseEmbdID           *string `json:"sparse_embd_id,omitempty"`
-	MultiVectorEmbdID      *string `json:"multivector_embd_id,omitempty"`
+	SparseEmbdID           *string `gorm:"column:sparse_embd_id" json:"sparse_embd_id,omitempty"`
+	MultiVectorEmbdID      *string `gorm:"column:multivector_embd_id" json:"multivector_embd_id,omitempty"`
 	Nickname               string  `json:"nickname"`
 	TenantAvatar           *string `json:"tenant_avatar,omitempty"`
 	UpdateTime             *int64  `json:"update_time,omitempty"`

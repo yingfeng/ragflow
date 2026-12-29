@@ -407,11 +407,6 @@ func (s *ChunkService) RetrievalTest(ctx context.Context, req *service.Retrieval
 			if resolveErr != nil {
 				return nil, fmt.Errorf("failed to get embedding model by embd_id: %w", resolveErr)
 			}
-		} else {
-			embeddingModel, resolveErr = modelFactory.NewDefaultEmbeddingModel(permission.WithTenantID(ctx, tenantIDs[0]))
-			if resolveErr != nil {
-				return nil, fmt.Errorf("failed to get tenant default embedding model: %w", resolveErr)
-			}
 		}
 		if embeddingModel == nil {
 			return nil, fmt.Errorf("no embedding model found for tenant %s", tenantIDs[0])
@@ -582,7 +577,7 @@ func resolveSearchbotRetrievalParams(req *service.RetrievalTestRequest, searchCo
 // legacy composite name) retrieve together.
 func knowledgebaseEmbeddingKey(ctx context.Context, db *gorm.DB, kb *entity.Knowledgebase, tenantID string, names *transaction.EmbeddingBaseNameResolver) string {
 	if strings.TrimSpace(kb.EmbdID) == "" {
-		return fmt.Sprintf("default:%s", tenantID)
+		return "no-dense"
 	}
 	return "embd:" + names.Resolve(ctx, db, kb)
 }

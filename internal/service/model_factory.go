@@ -198,7 +198,9 @@ func (f *ModelFactory) NewDatasetEmbeddingModel(ctx context.Context, dataset *en
 	lookupCtx := permission.WithIdentity(ctx, userID, dataset.TenantID)
 	if id == "" {
 		if ref == "" {
-			return f.NewDefaultEmbeddingModel(lookupCtx)
+			// Dataset has no dense embedding model configured: callers treat a
+			// nil model as lexical (BM25) / aux-only retrieval, never default fallback.
+			return nil, nil
 		}
 		return f.NewEmbeddingModel(lookupCtx, ref)
 	}

@@ -168,6 +168,9 @@ func isHexID(s string) bool {
 }
 
 func validateDatasetEmbeddingModel(embeddingModel string) error {
+	if embeddingModel == "" {
+		return nil
+	}
 	if isHexID(embeddingModel) {
 		return nil
 	}

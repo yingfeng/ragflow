@@ -361,19 +361,24 @@ func (d *DatasetService) UpdateDataset(ctx context.Context, datasetID string, re
 					return errors.New("the dataset's embedding model changed. Reopen settings and try again")
 				}
 			}
+			// An explicit "" clears the dense binding (pure BM25 / sparse-only /
+			// multivector-only dataset); it must not fall back to the old or default model.
 			effectiveEmbdID := embdID
-			tenantEmbdID := ptrStringValue(lockedKB.TenantEmbdID)
-			if effectiveEmbdID == "" {
-				effectiveEmbdID = lockedKB.EmbdID
-			} else {
-				tenantEmbdID = ""
+			tenantEmbdID := ""
+			if effectiveEmbdID != "" {
+				tenantEmbdID = ptrStringValue(lockedKB.TenantEmbdID)
+				if effectiveEmbdID != lockedKB.EmbdID {
+					tenantEmbdID = ""
+				}
 			}
 			// Resolve the model in the dataset tenant without changing the caller.
 			modelCtx := permission.WithIdentity(ctx, permission.UserIDFromContext(ctx), lockedKB.TenantID)
-			ok, message := d.verifyEmbeddingAvailability(modelCtx, effectiveEmbdID, lockedKB.TenantID)
-			if !ok {
-				txCode = common.CodeDataError
-				return errors.New(message)
+			if effectiveEmbdID != "" {
+				ok, message := d.verifyEmbeddingAvailability(modelCtx, effectiveEmbdID, lockedKB.TenantID)
+				if !ok {
+					txCode = common.CodeDataError
+					return errors.New(message)
+				}
 			}
 			if effectiveEmbdID != "" && tenantEmbdID == "" {
 				if _, isGroup := common.ParseGroupModelRef(effectiveEmbdID); isGroup {

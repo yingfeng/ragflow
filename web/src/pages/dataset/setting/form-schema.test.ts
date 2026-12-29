@@ -32,6 +32,25 @@ function missingIssuePaths(result: {
   return (result.error?.issues ?? []).map((issue) => issue.path.join('.'));
 }
 
+describe('buildFormSchema embedding_model optional', () => {
+  it('accepts an omitted or empty dense embedding model (BM25 / aux only)', () => {
+    for (const embedding_model of [undefined, '']) {
+      const values: Record<string, unknown> = {
+        ...BaseValues,
+        parse_type: ParseType.BuiltIn,
+        parser_id: 'general',
+      };
+      if (embedding_model === undefined) {
+        delete values.embedding_model;
+      } else {
+        values.embedding_model = embedding_model;
+      }
+      const result = buildFormSchema(false).safeParse(values);
+      expect(result.success).toBe(true);
+    }
+  });
+});
+
 describe('buildFormSchema parser-option-missing rule', () => {
   it('rejects a missing pipeline selection on the pipeline_id field', () => {
     const schema = buildFormSchema(true);

@@ -511,10 +511,9 @@ func (e *Engine) InsertChunks(ctx context.Context, chunks []map[string]interface
 				break
 			}
 		}
-		wantSparse, wantMulti := batchAuxEmbeddingPresence(chunks)
-		if vectorSize == 0 && !wantSparse && !wantMulti {
-			return nil, fmt.Errorf("cannot infer vector size from chunks")
-		}
+		// vectorSize == 0 is valid: a dataset without a dense embedding model
+		// creates a table with no dense vector column (pure BM25 and/or sparse /
+		// multivector retrieval). Full-text fields are part of the base mapping.
 
 		// Create table. This is the path the ingestion pipeline actually takes,
 		// so the dataset language has to reach it here.

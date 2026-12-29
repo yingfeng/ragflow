@@ -250,12 +250,16 @@ func (h *DifyRetrievalHandler) Retrieval(c *gin.Context) {
 		pageSize = *topK
 	}
 
-	// Get embedding model
+	// Get embedding model only when the dataset has one configured; an empty
+	// embd_id means BM25 (or sparse/multivector aux) retrieval without dense calls.
 	ctx = permission.WithTenantID(ctx, kb.TenantID)
-	embModel, err := h.modelFactory.NewEmbeddingModel(ctx, kb.EmbdID)
-	if err != nil {
-		common.Respond(c, http.StatusInternalServerError, common.CodeServerError, nil, fmt.Sprintf("failed to get embedding model: %v", err))
-		return
+	var embModel *modelModule.EmbeddingModel
+	if strings.TrimSpace(kb.EmbdID) != "" {
+		embModel, err = h.modelFactory.NewEmbeddingModel(ctx, kb.EmbdID)
+		if err != nil {
+			common.Respond(c, http.StatusInternalServerError, common.CodeServerError, nil, fmt.Sprintf("failed to get embedding model: %v", err))
+			return
+		}
 	}
 
 	// Metadata filter. An empty conditions list means no metadata filtering,

@@ -441,13 +441,34 @@ func (c *TokenizerComponent) Invoke(ctx context.Context, db *gorm.DB, inputs map
 		embedTargetID, embedTargetIsMemory = strings.TrimSpace(memoryID), true
 	}
 
+	exportSearchMethods := c.param.SearchMethod
 	if shouldHaveEmbedding(c.param.SearchMethod, embedTargetID) {
-		embedded, tokenCount, err := c.embedChunks(ctx, tenantID, embedTargetID, embedTargetIsMemory, name, chunks, chunkcache.Client())
-		if err != nil {
-			return nil, err
+		embedder, embdID, resolveErr := c.resolveEmbedder(ctx, tenantID, embedTargetID, embedTargetIsMemory)
+		if resolveErr != nil {
+			return nil, resolveErr
 		}
-		chunks = embedded
-		out["embedding_token_consumption"] = tokenCount
+		if embedder == nil {
+			if embedTargetIsMemory {
+				return nil, fmt.Errorf("tokenizer: embedding requested but encoder resolution returned nil")
+			}
+			// The dataset has no dense embedding model configured: never call a
+			// dense service (or default fallback), and export chunks without
+			// requiring q_<dim>_vec so BM25 / sparse / multivector still index.
+			filtered := make([]string, 0, len(exportSearchMethods))
+			for _, m := range exportSearchMethods {
+				if m != "embedding" {
+					filtered = append(filtered, m)
+				}
+			}
+			exportSearchMethods = filtered
+		} else {
+			embedded, tokenCount, err := c.embedResolvedChunks(ctx, embedder, embdID, name, chunks, chunkcache.Client())
+			if err != nil {
+				return nil, err
+			}
+			chunks = embedded
+			out["embedding_token_consumption"] = tokenCount
+		}
 	}
 	// Dataset-bound sparse (SPLADE) and multivector (late interaction) embeddings
 	// run independently of dense `search_method=embedding`: a dataset may use
@@ -465,7 +486,7 @@ func (c *TokenizerComponent) Invoke(ctx context.Context, db *gorm.DB, inputs map
 	// it decides embeddability on the owner it is given, so it takes the resolved
 	// target — the knowledgebase for a document pipeline, the memory for a memory
 	// pipeline, which has no kb_id at all.
-	rows, err := exportAndClearTokenizerChunks(chunks, c.param.SearchMethod, c.param.Fields, embedTargetID)
+	rows, err := exportAndClearTokenizerChunks(chunks, exportSearchMethods, c.param.Fields, embedTargetID)
 	if err != nil {
 		return nil, err
 	}
@@ -486,10 +507,7 @@ func copyPipelineControlValues(output, input map[string]any) {
 	}
 }
 
-func (c *TokenizerComponent) embedChunks(ctx context.Context, tenantID, targetID string, targetIsMemory bool, name string, chunks []schema.ChunkDoc, store chunkcache.Store) ([]schema.ChunkDoc, int, error) {
-	if len(chunks) == 0 {
-		return chunks, 0, nil
-	}
+func (c *TokenizerComponent) resolveEmbedder(ctx context.Context, tenantID, targetID string, targetIsMemory bool) (Embedder, string, error) {
 	// An explicit (test-only) resolver wins; production wiring leaves it nil
 	// and falls back to the injected resolver for the target family.
 	resolver := c.resolver
@@ -501,16 +519,33 @@ func (c *TokenizerComponent) embedChunks(ctx context.Context, tenantID, targetID
 		}
 	}
 	if resolver == nil {
-		return nil, 0, fmt.Errorf("tokenizer: embedding requested but no embedder resolver configured")
+		return nil, "", fmt.Errorf("tokenizer: embedding requested but no embedder resolver configured")
 	}
 	embedder, embdID, err := resolver(ctx, tenantID, targetID)
 	if err != nil {
-		return nil, 0, fmt.Errorf("tokenizer: resolve embedder: %w", err)
+		return nil, "", fmt.Errorf("tokenizer: resolve embedder: %w", err)
+	}
+	return embedder, embdID, nil
+}
+
+func (c *TokenizerComponent) embedChunks(ctx context.Context, tenantID, targetID string, targetIsMemory bool, name string, chunks []schema.ChunkDoc, store chunkcache.Store) ([]schema.ChunkDoc, int, error) {
+	if len(chunks) == 0 {
+		return chunks, 0, nil
+	}
+	embedder, embdID, err := c.resolveEmbedder(ctx, tenantID, targetID, targetIsMemory)
+	if err != nil {
+		return nil, 0, err
 	}
 	if embedder == nil {
 		return nil, 0, fmt.Errorf("tokenizer: embedding requested but encoder resolution returned nil")
 	}
+	return c.embedResolvedChunks(ctx, embedder, embdID, name, chunks, store)
+}
 
+func (c *TokenizerComponent) embedResolvedChunks(ctx context.Context, embedder Embedder, embdID, name string, chunks []schema.ChunkDoc, store chunkcache.Store) ([]schema.ChunkDoc, int, error) {
+	if len(chunks) == 0 {
+		return chunks, 0, nil
+	}
 	// store may be nil (no redis configured / unit test); cache lookups then
 	// degrade to a no-op and every chunk is embedded normally.
 
@@ -619,6 +654,7 @@ func (c *TokenizerComponent) embedChunks(ctx context.Context, tenantID, targetID
 		titleVec    []float64
 		tokenCount  int
 		hasTitleVec bool
+		err         error
 	)
 	// go_intentional (A3): when the upstream name is empty we skip title
 	// weighting entirely (hasTitleVec stays false, so the merged vector is the

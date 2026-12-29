@@ -34,7 +34,7 @@ func TestValidateDatasetEmbeddingModelAcceptsModelRefForms(t *testing.T) {
 		{"bare name without provider", "deepseek-chat", true},
 		{"empty provider", "deepseek-chat@", true},
 		{"empty model name", "@deepseek", true},
-		{"empty reference", "", true},
+		{"empty reference", "", false},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

@@ -59,7 +59,6 @@ export function EmbeddingModelItem({
             })}
           >
             <FormLabel
-              required
               tooltip={t('embeddingModelTip')}
               className={cn('text-sm whitespace-wrap', {
                 'w-1/4': line === 1,

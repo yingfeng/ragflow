@@ -124,10 +124,10 @@ func TestKnowledgebaseEmbeddingKey(t *testing.T) {
 			want: "embd:shared-model",
 		},
 		{
-			name:     "uses tenant default when embedding id is empty",
+			name:     "uses lexical-only group when embedding id is empty",
 			kb:       &entity.Knowledgebase{},
 			tenantID: "tenant-1",
-			want:     "default:tenant-1",
+			want:     "no-dense",
 		},
 		{
 			name: "legacy composite reduces to base model name",

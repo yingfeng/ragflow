@@ -47,7 +47,7 @@ export const buildFormSchema = (
       avatar: z.any().nullish(),
       permission: z.string().optional(),
       language: z.string().optional(),
-      embedding_model: z.string(),
+      embedding_model: z.string().optional(),
       sparse_embd_id: z.string().optional(),
       multivector_embd_id: z.string().optional(),
       pagerank: z.number(),
