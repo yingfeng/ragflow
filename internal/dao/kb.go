@@ -312,7 +312,8 @@ func (dao *KnowledgebaseDAO) ListByQuery(ctx context.Context, query *gorm.DB, ow
 		knowledgebase.chunk_num, knowledgebase.similarity_threshold,
 		knowledgebase.vector_similarity_weight, knowledgebase.parser_id, knowledgebase.parser_config,
 		knowledgebase.pagerank, knowledgebase.embd_id,
-		knowledgebase.tenant_embd_id, knowledgebase.pipeline_id, knowledgebase.pipeline_version_id,
+		knowledgebase.tenant_embd_id, knowledgebase.sparse_embd_id, knowledgebase.multivector_embd_id,
+		knowledgebase.pipeline_id, knowledgebase.pipeline_version_id,
 		owner.nickname, tenant.avatar as tenant_avatar, knowledgebase.update_time`).
 		Joins("LEFT JOIN user AS owner ON knowledgebase.user_id = owner.id").
 		Joins("LEFT JOIN user AS tenant ON knowledgebase.tenant_id = tenant.id").

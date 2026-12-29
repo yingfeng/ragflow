@@ -111,11 +111,17 @@ type Knowledgebase struct {
 	Description  *string `gorm:"column:description;type:longtext" json:"description,omitempty"`
 	EmbdID       string  `gorm:"column:embd_id;size:128;not null;index" json:"embd_id"`
 	TenantEmbdID *string `gorm:"column:tenant_embd_id;size:35;index" json:"tenant_embd_id,omitempty"`
-	Permission   string  `gorm:"column:permission;size:16;not null;default:me;index" json:"permission"`
-	CreatedBy    string  `gorm:"column:created_by;size:32;not null;index" json:"created_by"`
-	DocNum       int64   `gorm:"column:doc_num;default:0;index" json:"doc_num"`
-	TokenNum     int64   `gorm:"column:token_num;default:0;index" json:"token_num"`
-	ChunkNum     int64   `gorm:"column:chunk_num;default:0;index" json:"chunk_num"`
+	// SparseEmbdID and MultiVectorEmbdID select optional auxiliary embedding
+	// models for Infinity-backed datasets. They are independent of EmbdID so a
+	// dataset can keep BM25/dense retrieval and add SPLADE sparse recall and/or
+	// late-interaction multi-vector reranking.
+	SparseEmbdID      *string `gorm:"column:sparse_embd_id;size:128" json:"sparse_embd_id,omitempty"`
+	MultiVectorEmbdID *string `gorm:"column:multivector_embd_id;size:128" json:"multivector_embd_id,omitempty"`
+	Permission        string  `gorm:"column:permission;size:16;not null;default:me;index" json:"permission"`
+	CreatedBy         string  `gorm:"column:created_by;size:32;not null;index" json:"created_by"`
+	DocNum            int64   `gorm:"column:doc_num;default:0;index" json:"doc_num"`
+	TokenNum          int64   `gorm:"column:token_num;default:0;index" json:"token_num"`
+	ChunkNum          int64   `gorm:"column:chunk_num;default:0;index" json:"chunk_num"`
 	// Version is the number of the latest dataset version. It is redundant with
 	// MAX(dataset_version.version) and kept so lists and CAS checks do not need
 	// an aggregate. It advances only through the version recorder.
@@ -189,6 +195,8 @@ func (kb *Knowledgebase) ToMap() map[string]interface{} {
 		"tenant_id":                  kb.TenantID,
 		"name":                       kb.Name,
 		"embd_id":                    kb.EmbdID,
+		"sparse_embd_id":             kb.SparseEmbdID,
+		"multivector_embd_id":        kb.MultiVectorEmbdID,
 		"permission":                 kb.Permission,
 		"created_by":                 kb.CreatedBy,
 		"doc_num":                    kb.DocNum,
@@ -290,6 +298,8 @@ type KnowledgebaseListItem struct {
 	Pagerank               int64   `json:"pagerank"`
 	EmbdID                 string  `json:"embd_id"`
 	TenantEmbdID           *string `json:"tenant_embd_id,omitempty"`
+	SparseEmbdID           *string `json:"sparse_embd_id,omitempty"`
+	MultiVectorEmbdID      *string `json:"multivector_embd_id,omitempty"`
 	Nickname               string  `json:"nickname"`
 	TenantAvatar           *string `json:"tenant_avatar,omitempty"`
 	UpdateTime             *int64  `json:"update_time,omitempty"`

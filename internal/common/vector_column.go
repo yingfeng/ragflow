@@ -18,9 +18,198 @@ package common
 
 import (
 	"fmt"
+	"math"
+	"sort"
 	"strconv"
 	"strings"
 )
+
+const (
+	// SparseVectorColumnName stores SPLADE-style sparse vectors on Infinity.
+	SparseVectorColumnName = "q_sparse"
+	// MultiVectorColumnName stores per-token embeddings for late-interaction rerank.
+	MultiVectorColumnName = "q_multivector"
+	// SparseVectorDim is the folded vocabulary width of linkup-racine-sparse.
+	// vocab_fold scatters into 50370 canonical slots (44143 unique values), so
+	// the column width must stay 50370.
+	SparseVectorDim = 50370
+	// MultiVectorDim is the projected token embedding width of linkup-racine-late.
+	MultiVectorDim = 64
+)
+
+// SparseVector is the engine-independent sparse vector payload stored on a chunk row.
+type SparseVector struct {
+	Indices []int     `json:"indices"`
+	Values  []float64 `json:"values"`
+}
+
+// NormalizeSparseVector sorts indices strictly ascending, sums duplicate indices,
+// drops zero/NaN/Inf weights and negative indices. Returns false when no entries remain.
+func NormalizeSparseVector(indices []int, values []float64) (SparseVector, bool) {
+	type pair struct {
+		idx int
+		val float64
+	}
+	pairs := make([]pair, 0, len(indices))
+	for i, idx := range indices {
+		if idx < 0 || i >= len(values) {
+			continue
+		}
+		v := values[i]
+		if v == 0 || math.IsNaN(v) || math.IsInf(v, 0) {
+			continue
+		}
+		pairs = append(pairs, pair{idx: idx, val: v})
+	}
+	if len(pairs) == 0 {
+		return SparseVector{}, false
+	}
+	sort.Slice(pairs, func(i, j int) bool { return pairs[i].idx < pairs[j].idx })
+	out := SparseVector{Indices: make([]int, 0, len(pairs)), Values: make([]float64, 0, len(pairs))}
+	for _, p := range pairs {
+		n := len(out.Indices)
+		if n > 0 && out.Indices[n-1] == p.idx {
+			out.Values[n-1] += p.val
+			continue
+		}
+		out.Indices = append(out.Indices, p.idx)
+		out.Values = append(out.Values, p.val)
+	}
+	return out, len(out.Indices) > 0
+}
+
+func toIntSlice(v any) ([]int, bool) {
+	switch s := v.(type) {
+	case []int:
+		return append([]int(nil), s...), true
+	case []any:
+		out := make([]int, 0, len(s))
+		for _, item := range s {
+			switch n := item.(type) {
+			case int:
+				out = append(out, n)
+			case int64:
+				out = append(out, int(n))
+			case float64:
+				out = append(out, int(n))
+			default:
+				return nil, false
+			}
+		}
+		return out, true
+	case []float64:
+		out := make([]int, 0, len(s))
+		for _, n := range s {
+			out = append(out, int(n))
+		}
+		return out, true
+	default:
+		return nil, false
+	}
+}
+
+func toFloatSlice(v any) ([]float64, bool) {
+	switch s := v.(type) {
+	case []float64:
+		return append([]float64(nil), s...), true
+	case []float32:
+		out := make([]float64, 0, len(s))
+		for _, f := range s {
+			out = append(out, float64(f))
+		}
+		return out, true
+	case []any:
+		out := make([]float64, 0, len(s))
+		for _, item := range s {
+			switch n := item.(type) {
+			case float64:
+				out = append(out, n)
+			case float32:
+				out = append(out, float64(n))
+			case int:
+				out = append(out, float64(n))
+			default:
+				return nil, false
+			}
+		}
+		return out, true
+	default:
+		return nil, false
+	}
+}
+
+// ParseSparseVector coerces a chunk field (struct or JSON-decoded map) into a
+// normalized SparseVector. ok is false when the field is missing or empty.
+func ParseSparseVector(v any) (SparseVector, bool) {
+	switch sv := v.(type) {
+	case SparseVector:
+		return NormalizeSparseVector(sv.Indices, sv.Values)
+	case *SparseVector:
+		if sv == nil {
+			return SparseVector{}, false
+		}
+		return NormalizeSparseVector(sv.Indices, sv.Values)
+	case map[string]any:
+		idx, ok1 := toIntSlice(sv["indices"])
+		val, ok2 := toFloatSlice(sv["values"])
+		if !ok1 || !ok2 {
+			return SparseVector{}, false
+		}
+		return NormalizeSparseVector(idx, val)
+	default:
+		return SparseVector{}, false
+	}
+}
+
+// ParseMultiVector coerces a chunk field into [][]float64, or nil when absent/empty.
+func ParseMultiVector(v any) [][]float64 {
+	switch m := v.(type) {
+	case [][]float64:
+		out := make([][]float64, 0, len(m))
+		for _, row := range m {
+			if len(row) > 0 {
+				out = append(out, append([]float64(nil), row...))
+			}
+		}
+		if len(out) == 0 {
+			return nil
+		}
+		return out
+	case [][]float32:
+		out := make([][]float64, 0, len(m))
+		for _, row := range m {
+			f := make([]float64, len(row))
+			for i, x := range row {
+				f[i] = float64(x)
+			}
+			if len(f) > 0 {
+				out = append(out, f)
+			}
+		}
+		if len(out) == 0 {
+			return nil
+		}
+		return out
+	case []any:
+		out := make([][]float64, 0, len(m))
+		for _, row := range m {
+			if f, ok := toFloatSlice(row); ok && len(f) > 0 {
+				out = append(out, f)
+			}
+		}
+		if len(out) == 0 {
+			return nil
+		}
+		return out
+	default:
+		return nil
+	}
+}
+
+// HasAuxEmbeddingColumn reports whether key names the sparse or multivector column.
+func HasAuxEmbeddingColumn(key string) bool {
+	return key == SparseVectorColumnName || key == MultiVectorColumnName
+}
 
 // VectorColumnName returns the storage column name for a dense vector of the
 // given dimension. All search backends (elasticsearch, infinity, opensearch,

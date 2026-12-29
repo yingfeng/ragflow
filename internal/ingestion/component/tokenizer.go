@@ -449,6 +449,18 @@ func (c *TokenizerComponent) Invoke(ctx context.Context, db *gorm.DB, inputs map
 		chunks = embedded
 		out["embedding_token_consumption"] = tokenCount
 	}
+	// Dataset-bound sparse (SPLADE) and multivector (late interaction) embeddings
+	// run independently of dense `search_method=embedding`: a dataset may use
+	// full_text BM25 plus sparse recall and/or multivector reranking. Memory and
+	// canvas-debug runs have no kb_id and skip them. Non-Infinity doc engines are
+	// rejected inside the resolver rather than silently dropping the vectors.
+	if !embedTargetIsMemory && strings.TrimSpace(embedTargetID) != "" {
+		auxChunks, auxErr := attachAuxEmbeddings(ctx, tenantID, strings.TrimSpace(embedTargetID), c.param.Fields, chunks, DefaultAuxEmbedderResolver)
+		if auxErr != nil {
+			return nil, auxErr
+		}
+		chunks = auxChunks
+	}
 	// Upstream's exportAndClearTokenizerChunks validates and exports in one pass;
 	// it decides embeddability on the owner it is given, so it takes the resolved
 	// target — the knowledgebase for a document pipeline, the memory for a memory

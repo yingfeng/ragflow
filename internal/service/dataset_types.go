@@ -232,13 +232,15 @@ type MetadataConfigRequest struct {
 
 // CreateDatasetRequest represents the request for creating a dataset.
 type CreateDatasetRequest struct {
-	Name           string                 `json:"name" binding:"required"`
-	EmbeddingModel *string                `json:"embedding_model,omitempty"`
-	ParserConfig   map[string]interface{} `json:"parser_config,omitempty"`
-	Language       *string                `json:"language,omitempty"`
-	Permission     *string                `json:"permission,omitempty"`
-	ParserID       *string                `json:"parser_id,omitempty"`
-	PipelineID     *string                `json:"pipeline_id,omitempty"`
+	Name              string                 `json:"name" binding:"required"`
+	EmbeddingModel    *string                `json:"embedding_model,omitempty"`
+	SparseEmbdID      *string                `json:"sparse_embd_id,omitempty"`
+	MultiVectorEmbdID *string                `json:"multivector_embd_id,omitempty"`
+	ParserConfig      map[string]interface{} `json:"parser_config,omitempty"`
+	Language          *string                `json:"language,omitempty"`
+	Permission        *string                `json:"permission,omitempty"`
+	ParserID          *string                `json:"parser_id,omitempty"`
+	PipelineID        *string                `json:"pipeline_id,omitempty"`
 	// PipelineVersionID optionally pins a specific canvas version when
 	// ParseType is Pipeline. When empty the latest version is bound (design
 	// section 5 sticky snapshot). Ownership is validated against PipelineID.
@@ -256,17 +258,19 @@ type DatasetConnectorRequest struct {
 
 // UpdateDatasetRequest represents the request for updating a dataset.
 type UpdateDatasetRequest struct {
-	Name           *string                    `json:"name,omitempty"`
-	Avatar         *string                    `json:"avatar,omitempty"`
-	Description    *string                    `json:"description,omitempty"`
-	Language       *string                    `json:"language,omitempty"`
-	Connectors     *[]DatasetConnectorRequest `json:"connectors,omitempty"`
-	EmbdID         *string                    `json:"embd_id,omitempty"`
-	EmbeddingModel *string                    `json:"embedding_model,omitempty"`
-	Permission     *string                    `json:"permission,omitempty"`
-	ParserID       *string                    `json:"parser_id,omitempty"`
-	Pagerank       *int64                     `json:"pagerank,omitempty"`
-	ParserConfig   map[string]interface{}     `json:"parser_config,omitempty"`
+	Name              *string                    `json:"name,omitempty"`
+	Avatar            *string                    `json:"avatar,omitempty"`
+	Description       *string                    `json:"description,omitempty"`
+	Language          *string                    `json:"language,omitempty"`
+	Connectors        *[]DatasetConnectorRequest `json:"connectors,omitempty"`
+	EmbdID            *string                    `json:"embd_id,omitempty"`
+	EmbeddingModel    *string                    `json:"embedding_model,omitempty"`
+	SparseEmbdID      *string                    `json:"sparse_embd_id,omitempty"`
+	MultiVectorEmbdID *string                    `json:"multivector_embd_id,omitempty"`
+	Permission        *string                    `json:"permission,omitempty"`
+	ParserID          *string                    `json:"parser_id,omitempty"`
+	Pagerank          *int64                     `json:"pagerank,omitempty"`
+	ParserConfig      map[string]interface{}     `json:"parser_config,omitempty"`
 	// ParserConfigDefaults is what the settings panel started from for the
 	// parser_config it submits: the form's own values, model settings and the
 	// parser's file-type order among them. The version diff is computed on write,

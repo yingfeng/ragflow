@@ -140,26 +140,27 @@ func (e *Engine) createChunkStoreWithDB(db *infinity.Database, baseName, dataset
 			return fmt.Errorf("failed to open existing table %s: %w", tableName, err)
 		}
 
-		// Check if vector column exists (for embedding model changes)
-		colExists, err := e.columnExists(table, vectorColName)
-		if err != nil {
-			common.Warn("Failed to check column existence", zap.String("column", vectorColName), zap.Error(err))
-		}
-
-		// Add new vector column if it doesn't exist (handles embedding model change)
-		if !colExists {
-			common.Info("Adding new vector column for embedding model change", zap.String("column", vectorColName), zap.Int("size", vecSize))
-			addColSchema := infinity.TableSchema{
-				&infinity.ColumnDefinition{
-					Name:     vectorColName,
-					DataType: fmt.Sprintf("vector,%d,float", vecSize),
-				},
+		// Check if vector column exists (for embedding model changes).
+		// vecSize == 0 is a sparse/multivector-only table with no dense column.
+		if vecSize > 0 {
+			colExists, err := e.columnExists(table, vectorColName)
+			if err != nil {
+				common.Warn("Failed to check column existence", zap.String("column", vectorColName), zap.Error(err))
 			}
-			if _, err := table.AddColumns(addColSchema); err != nil {
-				common.Error("Failed to add vector column "+vectorColName, err)
-				return fmt.Errorf("failed to add vector column %s: %w", vectorColName, err)
+			if !colExists {
+				common.Info("Adding new vector column for embedding model change", zap.String("column", vectorColName), zap.Int("size", vecSize))
+				addColSchema := infinity.TableSchema{
+					&infinity.ColumnDefinition{
+						Name:     vectorColName,
+						DataType: fmt.Sprintf("vector,%d,float", vecSize),
+					},
+				}
+				if _, err := table.AddColumns(addColSchema); err != nil {
+					common.Error("Failed to add vector column "+vectorColName, err)
+					return fmt.Errorf("failed to add vector column %s: %w", vectorColName, err)
+				}
+				common.Info("Successfully added vector column", zap.String("column", vectorColName))
 			}
-			common.Info("Successfully added vector column", zap.String("column", vectorColName))
 		}
 
 		// Reconcile the parser-specific column on the existing-table path: the
@@ -197,11 +198,13 @@ func (e *Engine) createChunkStoreWithDB(db *infinity.Database, baseName, dataset
 			columns = append(columns, &col)
 		}
 
-		// Add vector column
-		columns = append(columns, &infinity.ColumnDefinition{
-			Name:     vectorColName,
-			DataType: fmt.Sprintf("vector,%d,float", vecSize),
-		})
+		// Add vector column (skipped for sparse/multivector-only stores)
+		if vecSize > 0 {
+			columns = append(columns, &infinity.ColumnDefinition{
+				Name:     vectorColName,
+				DataType: fmt.Sprintf("vector,%d,float", vecSize),
+			})
+		}
 
 		// Add chunk_data column for table parser
 		if parserID == "table" {
@@ -222,22 +225,24 @@ func (e *Engine) createChunkStoreWithDB(db *infinity.Database, baseName, dataset
 
 	// Create HNSW index on vector column with unique name based on vector size
 	// Use unique index name to avoid conflict when embedding model changes
-	vectorIndexName := fmt.Sprintf("q_%d_vec_idx", vecSize)
-	_, err = table.CreateIndex(
-		vectorIndexName,
-		infinity.NewIndexInfo(vectorColName, infinity.IndexTypeHnsw, map[string]string{
-			"M":               "16",
-			"ef_construction": "50",
-			"metric":          "cosine",
-			"encode":          "lvq",
-		}),
-		infinity.ConflictTypeIgnore,
-		"",
-	)
-	if err != nil {
-		return fmt.Errorf("failed to create HNSW index %s: %w", vectorIndexName, err)
+	if vecSize > 0 {
+		vectorIndexName := fmt.Sprintf("q_%d_vec_idx", vecSize)
+		_, err = table.CreateIndex(
+			vectorIndexName,
+			infinity.NewIndexInfo(vectorColName, infinity.IndexTypeHnsw, map[string]string{
+				"M":               "16",
+				"ef_construction": "50",
+				"metric":          "cosine",
+				"encode":          "lvq",
+			}),
+			infinity.ConflictTypeIgnore,
+			"",
+		)
+		if err != nil {
+			return fmt.Errorf("failed to create HNSW index %s: %w", vectorIndexName, err)
+		}
+		common.Info("Created vector index", zap.String("indexName", vectorIndexName), zap.String("column", vectorColName))
 	}
-	common.Info("Created vector index", zap.String("indexName", vectorIndexName), zap.String("column", vectorColName))
 
 	// Create full-text indexes for varchar fields with analyzers. CreateTable
 	// above is ConflictTypeIgnore, so this may be an existing table: its indexes
@@ -506,7 +511,8 @@ func (e *Engine) InsertChunks(ctx context.Context, chunks []map[string]interface
 				break
 			}
 		}
-		if vectorSize == 0 {
+		wantSparse, wantMulti := batchAuxEmbeddingPresence(chunks)
+		if vectorSize == 0 && !wantSparse && !wantMulti {
 			return nil, fmt.Errorf("cannot infer vector size from chunks")
 		}
 
@@ -586,6 +592,17 @@ func (e *Engine) InsertChunks(ctx context.Context, chunks []map[string]interface
 	if !columns["contract"] {
 		if err := e.ensureContractColumns(table); err != nil {
 			common.Warn("Failed to add contract columns", zap.Error(err))
+		}
+	}
+
+	// Sparse (SPLADE) and multivector (late interaction) columns are added on
+	// demand the first time a batch carrying them is written to this table.
+	// Hard failure if missing: silently dropping q_sparse/q_multivector would
+	// make the dataset's sparse/late model look configured but unsearchable.
+	wantSparse, wantMulti := batchAuxEmbeddingPresence(chunks)
+	if wantSparse || (wantMulti && !columns[common.MultiVectorColumnName]) {
+		if err := e.ensureAuxEmbeddingColumns(table, columns, wantSparse, wantMulti); err != nil {
+			return nil, err
 		}
 	}
 
@@ -707,7 +724,7 @@ func (e *Engine) dropUndeclaredFields(tableName string, rows []map[string]interf
 	dropped := make(map[string]bool)
 	for _, row := range rows {
 		for key := range row {
-			if columns[key] || key == "chunk_data" || vectorColumnPattern.MatchString(key) {
+			if columns[key] || key == "chunk_data" || vectorColumnPattern.MatchString(key) || common.HasAuxEmbeddingColumn(key) {
 				continue
 			}
 			if declared == nil {
@@ -1151,8 +1168,11 @@ func (e *Engine) Search(ctx context.Context, req *types.SearchRequest) (*types.S
 
 	hasTextMatch := false
 	hasVectorMatch := false
+	hasSparseMatch := false
 	var matchText *types.MatchTextExpr
 	var matchDense *types.MatchDenseExpr
+	var matchSparse *types.MatchSparseExpr
+	var fusions []*types.FusionExpr
 	if req.MatchExprs != nil && len(req.MatchExprs) > 0 {
 		for _, expr := range req.MatchExprs {
 			if expr == nil {
@@ -1177,15 +1197,28 @@ func (e *Engine) Search(ctx context.Context, req *types.SearchRequest) (*types.S
 					hasVectorMatch = true
 					matchDense = e
 				}
+			case *types.MatchSparseExpr:
+				if len(e.Indices) > 0 && len(e.Indices) == len(e.Values) {
+					hasSparseMatch = true
+					matchSparse = e
+				}
+			case *types.FusionExpr:
+				if e.Method != "" {
+					fusions = append(fusions, e)
+				}
 			}
 		}
 	}
 
-	outputColumns := buildSearchOutputColumns(req, isSkillIndex, isMemoryIndex, hasTextMatch, hasVectorMatch)
+	// Infinity rejects score() (3014) on a bare MATCH SPARSE without Fusion or
+	// MATCH TEXT, so only request score() for sparse matches when a fusion or a
+	// text match is present alongside them.
+	scoreProjectionMatch := hasTextMatch || (hasSparseMatch && len(fusions) > 0)
+	outputColumns := buildSearchOutputColumns(req, isSkillIndex, isMemoryIndex, scoreProjectionMatch, hasVectorMatch)
 
 	var filterParts []string
 
-	if hasTextMatch || hasVectorMatch {
+	if hasTextMatch || hasVectorMatch || hasSparseMatch {
 		// Memory tables have no available_int/status; their conditions come in
 		// through the filter below.
 		if !isMemoryIndex {
@@ -1221,10 +1254,8 @@ func (e *Engine) Search(ctx context.Context, req *types.SearchRequest) (*types.S
 	rankFeatures := formatRankFeatures(req.RankFeature)
 
 	var fusionExpr *types.FusionExpr
-	if len(req.MatchExprs) > 2 {
-		if fe, ok := req.MatchExprs[2].(*types.FusionExpr); ok {
-			fusionExpr = fe
-		}
+	if len(fusions) > 0 {
+		fusionExpr = fusions[0]
 	}
 
 	var allResults []map[string]interface{}
@@ -1471,28 +1502,67 @@ func (e *Engine) Search(ctx context.Context, req *types.SearchRequest) (*types.S
 				table = table.MatchDense(vecFieldName, vectorData, dataType, distanceType, vectorTopN, extraOptions)
 			}
 
-			// Add fusion (for text + vector combination)
-			if hasTextMatch && hasVectorMatch && fusionExpr != nil {
-				fusionMethod := fusionExpr.Method
-				fusionTopK := fusionExpr.TopN
-				if fusionTopK == 0 {
-					fusionTopK = pageSize
+			// Add sparse match (SPLADE / BMP index on Infinity)
+			if hasSparseMatch {
+				sparseCol := matchSparse.VectorColumnName
+				if sparseCol == "" {
+					sparseCol = common.SparseVectorColumnName
 				}
-				fusionParams := map[string]interface{}{
-					"normalize": "atan",
+				sparseDistance := matchSparse.DistanceType
+				if sparseDistance == "" {
+					sparseDistance = "ip"
 				}
-				if fusionExpr.FusionParams != nil {
-					for k, v := range fusionExpr.FusionParams {
-						fusionParams[k] = v
+				sparseTopN := matchSparse.TopN
+				if sparseTopN <= 0 {
+					sparseTopN = pageSize
+				}
+				sparseOpts := map[string]string{}
+				if filterStr != "" {
+					sparseOpts["filter"] = filterStr
+				}
+				if matchSparse.ExtraOptions != nil {
+					if alpha, ok := common.ToFloat(matchSparse.ExtraOptions["alpha"]); ok {
+						sparseOpts["alpha"] = strconv.FormatFloat(alpha, 'g', -1, 64)
+					}
+					if th, ok := common.ToFloat(matchSparse.ExtraOptions["threshold"]); ok {
+						sparseOpts["threshold"] = strconv.FormatFloat(th, 'g', -1, 64)
 					}
 				}
+				sv := common.SparseVector{Indices: matchSparse.Indices, Values: matchSparse.Values}
+				norm, _ := common.NormalizeSparseVector(sv.Indices, sv.Values)
+				table = table.MatchSparse(sparseCol, &infinity.SparseVector{
+					Indices: norm.Indices,
+					Values:  norm.Values,
+				}, sparseDistance, sparseTopN, sparseOpts)
+			}
 
-				common.Debug("Applying Fusion for hybrid search",
-					zap.String("method", fusionMethod),
-					zap.Int("topN", fusionTopK),
-					zap.Any("params", fusionParams))
+			// Apply fusions in caller order (e.g. RRF of BM25 + sparse, then
+			// match_tensor late-interaction MaxSim rerank). `normalize=atan` is a
+			// legacy default for weighted_sum only; match_tensor rejects unknown keys.
+			if (hasTextMatch || hasVectorMatch || hasSparseMatch) && len(fusions) > 0 {
+				for _, fx := range fusions {
+					fusionMethod := fx.Method
+					fusionTopK := fx.TopN
+					if fusionTopK <= 0 {
+						fusionTopK = pageSize
+					}
+					fusionParams := map[string]interface{}{}
+					if fusionMethod != "match_tensor" {
+						fusionParams["normalize"] = "atan"
+					}
+					if fx.FusionParams != nil {
+						for k, v := range fx.FusionParams {
+							fusionParams[k] = v
+						}
+					}
 
-				table = table.Fusion(fusionMethod, fusionTopK, fusionParams)
+					common.Debug("Applying Fusion for hybrid search",
+						zap.String("method", fusionMethod),
+						zap.Int("topN", fusionTopK),
+						zap.Any("params", fusionParams))
+
+					table = table.Fusion(fusionMethod, fusionTopK, fusionParams)
+				}
 			}
 
 			// Add order_by if provided
@@ -1509,7 +1579,7 @@ func (e *Engine) Search(ctx context.Context, req *types.SearchRequest) (*types.S
 			}
 
 			// Add filter when there's no text/vector match (like metadata queries)
-			if !hasTextMatch && !hasVectorMatch && filterStr != "" {
+			if !hasTextMatch && !hasVectorMatch && !hasSparseMatch && filterStr != "" {
 				common.Debug(fmt.Sprintf("Adding filter for no-match query: %s", filterStr))
 				table = table.Filter(filterStr)
 			}
@@ -1600,18 +1670,24 @@ func (e *Engine) Search(ctx context.Context, req *types.SearchRequest) (*types.S
 		}
 	}
 
-	if hasTextMatch || hasVectorMatch {
-		scoreColumn := ""
-		if hasTextMatch && hasVectorMatch {
-			scoreColumn = "SCORE"
-		} else if hasTextMatch {
-			scoreColumn = "SCORE"
-		} else if hasVectorMatch {
+	if hasTextMatch || hasVectorMatch || hasSparseMatch {
+		scoreColumn := "SCORE"
+		if !hasTextMatch && !hasSparseMatch && hasVectorMatch {
 			scoreColumn = "SIMILARITY"
 		}
 		pagerankField := common.PAGERANK_FLD
-		if isSkillIndex || isMemoryIndex {
-			pagerankField = "" // Skill and memory indexes have no pagerank field
+		// Skill/memory indexes have no pagerank field; sparse scores and
+		// late-interaction MaxSim scores have their own scale where adding
+		// pagerank_fea would swamp or distort the ranking signal.
+		tensorRerank := false
+		for _, fx := range fusions {
+			if fx.Method == "match_tensor" {
+				tensorRerank = true
+				break
+			}
+		}
+		if isSkillIndex || isMemoryIndex || hasSparseMatch || tensorRerank {
+			pagerankField = ""
 		}
 
 		allResults = calculateScores(allResults, scoreColumn, pagerankField)
@@ -4192,6 +4268,16 @@ func transformChunkFields(chunk map[string]interface{}, embeddingCols [][2]inter
 				d[k] = utility.ConvertIntArrayToHex(nums)
 			} else {
 				d[k] = v
+			}
+		case common.SparseVectorColumnName:
+			if sv, ok := common.ParseSparseVector(v); ok {
+				d[k] = infinity.SparseVector{Indices: sv.Indices, Values: sv.Values}
+			}
+		case common.MultiVectorColumnName:
+			// Never pass an empty [][]float64{} to the SDK (it infers IntegerArray);
+			// omit the key so Infinity leaves the column default/NULL.
+			if mv := common.ParseMultiVector(v); len(mv) > 0 {
+				d[k] = mv
 			}
 		case "chunk_data":
 			d["chunk_data"] = utility.ConvertMapToJSONString(v)

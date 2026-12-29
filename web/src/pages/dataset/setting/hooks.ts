@@ -83,6 +83,8 @@ export const useFetchDatasetSettingOnMount = (
       ]),
       description: knowledgeDetails.description ?? '',
       embedding_model: knowledgeDetails.embedding_model,
+      sparse_embd_id: knowledgeDetails.sparse_embd_id ?? '',
+      multivector_embd_id: knowledgeDetails.multivector_embd_id ?? '',
       connectors: sourceData,
       parse_type: knowledgeDetails.pipeline_id
         ? ParseType.Pipeline

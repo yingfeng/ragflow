@@ -81,7 +81,7 @@ func NewAgentServices(memoryCfg config.MemoryConfig) *AgentServices {
 		ModelCallService: service.NewModelCallService(),
 	}
 	component.SetMemorySaver(service.NewMemorySaverAdapter(services.MemoryService))
-	task.InitEmbedderResolver(dao.DB)
+	task.InitEmbedderResolver(dao.DB, engine.GetEngineType())
 	task.InitKnowledgeCompilerDeps(dao.DB, engine.Get(), kvrocks.Get())
 	InitializeRetrievalServices(services.MetadataService, services.MemoryService, services.ModelFactory)
 	opts := buildAgentRunOptions()

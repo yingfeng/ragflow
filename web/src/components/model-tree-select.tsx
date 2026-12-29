@@ -46,6 +46,8 @@ export const ModelTypeMap: Record<string, string[]> = {
   llm_id: ['chat', 'vlm'],
   decision_id: ['decision'],
   embd_id: ['embedding'],
+  sparse_embd_id: ['sparse'],
+  multivector_embd_id: ['multivector'],
   scoring_id: ['scoring'],
   img2txt_id: ['vlm'],
   asr_id: ['asr'],

@@ -155,8 +155,10 @@ func (v *VllmModel) ChatStreamlyWithSender(ctx context.Context, modelName string
 type vllmEmbeddingResponse struct {
 	ID   string `json:"id"`
 	Data []struct {
-		Index     int       `json:"index"`
-		Embedding []float64 `json:"embedding"`
+		Index           int              `json:"index"`
+		Embedding       []float64        `json:"embedding"`
+		Sparse          *SparseEmbedding `json:"sparse"`
+		TokenEmbeddings [][]float64      `json:"token_embeddings"`
 	} `json:"data"`
 	// llama-server and vLLM report the request's token usage alongside the vectors.
 	Usage struct {
@@ -199,6 +201,11 @@ func (v *VllmModel) Embed(ctx context.Context, modelName *string, request EmbedR
 	}
 	if embeddingConfig != nil && embeddingConfig.Dimension > 0 {
 		reqBody["dimensions"] = embeddingConfig.Dimension
+	}
+	if request.Query {
+		// Only sent when true so strict third-party OpenAI-compatible endpoints
+		// that reject unknown fields are unaffected.
+		reqBody["query"] = true
 	}
 
 	jsonData, err := json.Marshal(reqBody)
@@ -244,6 +251,8 @@ func (v *VllmModel) Embed(ctx context.Context, modelName *string, request EmbedR
 		var embeddingData EmbeddingData
 		embeddingData.Embedding = dataElem.Embedding
 		embeddingData.Index = dataElem.Index
+		embeddingData.Sparse = dataElem.Sparse
+		embeddingData.TokenEmbeddings = dataElem.TokenEmbeddings
 		embeddings = append(embeddings, embeddingData)
 	}
 

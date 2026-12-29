@@ -48,6 +48,8 @@ export const buildFormSchema = (
       permission: z.string().optional(),
       language: z.string().optional(),
       embedding_model: z.string(),
+      sparse_embd_id: z.string().optional(),
+      multivector_embd_id: z.string().optional(),
       pagerank: z.number(),
       parser_config: z.record(z.string(), z.any()).optional(),
       connectors: z

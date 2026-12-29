@@ -23,6 +23,7 @@ import { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { showPermissionField } from '@/ee/constants/feature-flags';
 import { useKnowledgeBaseContext } from '../contexts/knowledge-base-context';
+import { AuxEmbeddingModelItem } from './aux-embedding-form-field';
 import { EmbeddingModelItem } from './embedding-model-form-field';
 import { PermissionFormField } from './permission-form-field';
 
@@ -62,6 +63,20 @@ export function GeneralForm() {
         isEdit={true}
         resourceTenantId={resourceTenantId}
       ></EmbeddingModelItem>
+      <AuxEmbeddingModelItem
+        name="sparse_embd_id"
+        label={t('knowledgeConfiguration.sparseEmbeddingModel')}
+        tooltip={t('knowledgeConfiguration.sparseEmbeddingModelTip')}
+        testId="ds-settings-basic-sparse-embd-select"
+        resourceTenantId={resourceTenantId}
+      />
+      <AuxEmbeddingModelItem
+        name="multivector_embd_id"
+        label={t('knowledgeConfiguration.multiVectorEmbeddingModel')}
+        tooltip={t('knowledgeConfiguration.multiVectorEmbeddingModelTip')}
+        testId="ds-settings-basic-multivector-embd-select"
+        resourceTenantId={resourceTenantId}
+      />
       <PageRankFormField></PageRankFormField>
     </>
   );

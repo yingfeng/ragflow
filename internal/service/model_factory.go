@@ -1169,6 +1169,8 @@ func modelTypesFromBitmask(modelType entity.ModelType) []entity.ModelType {
 		entity.ModelTypeOCR,
 		entity.ModelTypeDecision,
 		entity.ModelTypeScoring,
+		entity.ModelTypeSparse,
+		entity.ModelTypeMultiVector,
 	} {
 		if modelType.Has(candidate) {
 			modelTypes = append(modelTypes, candidate)

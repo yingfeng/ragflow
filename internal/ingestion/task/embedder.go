@@ -803,8 +803,11 @@ var embedderResolverDB *gorm.DB
 // runs; the server assembly point passes the process-wide db here rather than
 // letting the resolver read dao.DB. Call it once during server startup, before
 // any ingestion run.
-func InitEmbedderResolver(db *gorm.DB) {
+func InitEmbedderResolver(db *gorm.DB, engineTypes ...string) {
 	embedderResolverDB = db
+	if len(engineTypes) > 0 {
+		auxEmbedderEngineType = engineTypes[0]
+	}
 }
 
 // init wires the production embedder resolver into the component package. The

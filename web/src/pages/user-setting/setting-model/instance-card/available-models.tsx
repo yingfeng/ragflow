@@ -38,6 +38,8 @@ export const mapModelKey = {
   ocr: 'OCR',
   decision: 'Decision',
   scoring: 'Scoring',
+  sparse: 'Sparse',
+  multivector: 'MultiVector',
 };
 
 const orderMap: Record<ModelType, number> = {
@@ -53,6 +55,8 @@ const orderMap: Record<ModelType, number> = {
   ocr: 7,
   decision: 8,
   scoring: 9,
+  sparse: 10,
+  multivector: 11,
 };
 
 type ModelType =
@@ -67,7 +71,9 @@ type ModelType =
   | 'vlm'
   | 'ocr'
   | 'decision'
-  | 'scoring';
+  | 'scoring'
+  | 'sparse'
+  | 'multivector';
 
 export const sortModelTypes = (modelTypes: string[]) => {
   return [...modelTypes].sort(

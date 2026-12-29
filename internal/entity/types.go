@@ -20,7 +20,7 @@ import "strings"
 
 // ModelType represents the type of model as a bitmask.
 // Bit flags (LSB->MSB): 1=chat, 2=embedding, 4=asr, 8=vision, 16=rerank, 32=tts, 64=ocr,
-// 128=decision, 256=scoring.
+// 128=decision, 256=scoring, 512=sparse, 1024=multivector.
 // A model can belong to multiple types simultaneously.
 type ModelType int
 
@@ -49,6 +49,11 @@ const (
 	ModelTypeDecision
 	// ModelTypeScoring scores a fixed set of options or extracts typed fields (1 << 8).
 	ModelTypeScoring
+	// ModelTypeSparse produces lexical sparse vectors for SPLADE-style retrieval (1 << 9).
+	// Models declaring "sparse" also declare "embedding" so dense model selectors keep working.
+	ModelTypeSparse
+	// ModelTypeMultiVector produces per-token embeddings for late interaction (1 << 10).
+	ModelTypeMultiVector
 )
 
 // Has returns true if the bitmask contains the given model type.
@@ -69,6 +74,12 @@ func (mt ModelType) String() string {
 	}
 	if mt.Has(ModelTypeEmbedding) {
 		parts = append(parts, "embedding")
+	}
+	if mt.Has(ModelTypeSparse) {
+		parts = append(parts, "sparse")
+	}
+	if mt.Has(ModelTypeMultiVector) {
+		parts = append(parts, "multivector")
 	}
 	if mt.Has(ModelTypeSpeech2Text) {
 		parts = append(parts, "speech2text")
@@ -106,6 +117,12 @@ func (mt ModelType) HumanReadable() []string {
 	if mt.Has(ModelTypeEmbedding) {
 		parts = append(parts, "embedding")
 	}
+	if mt.Has(ModelTypeSparse) {
+		parts = append(parts, "sparse")
+	}
+	if mt.Has(ModelTypeMultiVector) {
+		parts = append(parts, "multivector")
+	}
 	if mt.Has(ModelTypeSpeech2Text) {
 		parts = append(parts, "asr")
 	}
@@ -137,6 +154,10 @@ func ModelTypeFromString(s string) ModelType {
 		return ModelTypeChat
 	case "embedding":
 		return ModelTypeEmbedding
+	case "sparse":
+		return ModelTypeSparse
+	case "multivector":
+		return ModelTypeMultiVector
 	case "asr", "speech2text":
 		return ModelTypeSpeech2Text
 	case "vlm", "vision", "image2text":

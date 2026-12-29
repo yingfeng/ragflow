@@ -44,6 +44,8 @@ export const MODEL_FIELD_SCHEMA: AddCustomModelDialogFields[] = [
     options: [
       { value: 'chat', label: 'modelTypes.chat' },
       { value: 'embedding', label: 'modelTypes.embedding' },
+      { value: 'sparse', label: 'modelTypes.sparse' },
+      { value: 'multivector', label: 'modelTypes.multivector' },
       { value: 'scoring', label: 'modelTypes.scoring' },
       { value: 'rerank', label: 'modelTypes.rerank' },
       { value: 'tts', label: 'modelTypes.tts' },

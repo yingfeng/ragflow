@@ -1047,6 +1047,12 @@ Example: A 1 KB message with 1024-dim embedding uses ~9 KB. The 5 MB default lim
       chunkTokenNumberMessage: 'Chunk token number for text is required',
       embeddingModelTip:
         'The default embedding model used by the dataset. Once the dataset has chunks, when switching the embedding model, the system randomly samples a few chunks for a compatibility check, re-embeds them with the new embedding model, and computes cosine similarity between the new and old vectors. Switching is allowed only when the average similarity of the sample is ≥ 0.9. Otherwise, you must delete all chunks in the dataset before you can change it.',
+      sparseEmbeddingModel: 'Sparse embedding model',
+      sparseEmbeddingModelTip:
+        'Optional SPLADE-style sparse embedding model (Infinity only). Stored in q_sparse with a BMP index and combined with BM25 via RRF during retrieval.',
+      multiVectorEmbeddingModel: 'Multivector embedding model',
+      multiVectorEmbeddingModelTip:
+        'Optional late-interaction multi-vector model (Infinity only, 64-dim token vectors, SCALAR_U8 compressed storage). Used for MaxSim match_tensor reranking rather than ANN recall.',
       permissionsTip:
         "If it is set to 'Team', all your team members will be able to manage the dataset.",
       chunkTokenNumberTip:
@@ -2978,6 +2984,8 @@ Example: Virtual Hosted Style`,
       modelTypes: {
         chat: 'Chat',
         embedding: 'Embedding',
+        sparse: 'Sparse',
+        multivector: 'Multivector',
         rerank: 'Rerank',
         sequence2text: 'ASR',
         tts: 'TTS',

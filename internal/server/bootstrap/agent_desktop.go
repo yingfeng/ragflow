@@ -77,7 +77,7 @@ func NewAgentServices(memoryCfg config.MemoryConfig) *AgentServices {
 		ModelFactory:     service.NewModelFactory(),
 		ModelCallService: service.NewModelCallService(),
 	}
-	task.InitEmbedderResolver(dao.DB)
+	task.InitEmbedderResolver(dao.DB, engine.GetEngineType())
 	task.InitKnowledgeCompilerDeps(dao.DB, engine.Get(), kvrocks.Get())
 	navService := nlp.NewNavService(service.NewNavEmbedder(services.ModelFactory, ""))
 	navService.SetNavMergeLLM(service.NewNavMergeLLM(services.ModelFactory, ""))

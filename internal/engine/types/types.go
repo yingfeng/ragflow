@@ -182,6 +182,16 @@ type MatchDenseExpr struct {
 	ExtraOptions      map[string]interface{}
 }
 
+// MatchSparseExpr represents a SPLADE-style sparse vector match (Infinity MATCH SPARSE).
+type MatchSparseExpr struct {
+	VectorColumnName string // Defaults to common.SparseVectorColumnName ("q_sparse")
+	Indices          []int
+	Values           []float64
+	DistanceType     string // "ip" (inner product); empty defaults to "ip"
+	TopN             int
+	ExtraOptions     map[string]interface{} // Optional "threshold" etc.
+}
+
 // FusionExpr represents a fusion expression for hybrid search
 type FusionExpr struct {
 	Method       string                 // Fusion method (e.g., "weighted_sum")
@@ -202,6 +212,8 @@ func LogSearchRequest(engineName string, req *SearchRequest) {
 			matchExprsStr += fmt.Sprintf("    [%d] MatchTextExpr: fields=%v, matchingText=%s, topN=%d, extraOptions=%v\n", i, e.Fields, e.MatchingText, e.TopN, e.ExtraOptions)
 		case *MatchDenseExpr:
 			matchExprsStr += fmt.Sprintf("    [%d] MatchDenseExpr: vectorColumn=%s, vectorSize=%d, topN=%d, extraOptions=%v\n", i, e.VectorColumnName, len(e.EmbeddingData), e.TopN, e.ExtraOptions)
+		case *MatchSparseExpr:
+			matchExprsStr += fmt.Sprintf("    [%d] MatchSparseExpr: vectorColumn=%s, nnz=%d, topN=%d, extraOptions=%v\n", i, e.VectorColumnName, len(e.Indices), e.TopN, e.ExtraOptions)
 		case *FusionExpr:
 			matchExprsStr += fmt.Sprintf("    [%d] FusionExpr: method=%s, topN=%d, fusionParams=%v\n", i, e.Method, e.TopN, e.FusionParams)
 		default:

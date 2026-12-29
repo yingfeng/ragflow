@@ -112,6 +112,8 @@ function DatasetSettingForm() {
       permission: '',
       language: 'English',
       embedding_model: '',
+      sparse_embd_id: '',
+      multivector_embd_id: '',
       pagerank: 0,
       connectors: [],
     },
@@ -334,12 +336,33 @@ function DatasetSettingForm() {
             '') ||
         !isEqual(parserConfig, savedParserConfig);
 
+      // Omit untouched empty aux selectors so saving unrelated settings on a
+      // non-Infinity dataset does not send an explicit clear (which the backend
+      // rightfully rejects outside Infinity).
+      const payloadData: DatasetSettingFormValues = { ...data };
+      if (
+        !data.sparse_embd_id &&
+        !form.getFieldState('sparse_embd_id').isDirty
+      ) {
+        delete payloadData.sparse_embd_id;
+      }
+      if (
+        !data.multivector_embd_id &&
+        !form.getFieldState('multivector_embd_id').isDirty
+      ) {
+        delete payloadData.multivector_embd_id;
+      }
+
       // The tabs' starting values travel with the save: the version diff is
       // computed on the server while it is written, so a parameter the form
       // filled in is not read back as one the user chose.
-      const result = await handleSave(data, panelDefaults);
+      const result = await handleSave(payloadData, panelDefaults);
       if (result.code === 0) {
-        form.reset(data);
+        form.reset({
+          ...data,
+          sparse_embd_id: data.sparse_embd_id ?? '',
+          multivector_embd_id: data.multivector_embd_id ?? '',
+        });
         if (knowledgeDetails.document_count > 0 && parserSettingsChanged) {
           setApplyParserConfigDefaults(panelDefaults);
           setApplyParserConfigOpen(true);

@@ -1597,7 +1597,7 @@ func verifyProviderModel(ctx context.Context, driver modelModule.ModelDriver, pr
 				msg := []modelModule.Message{{Role: "user", Content: "Hi"}}
 				chatModel := modelModule.NewChatModel(driver, &modelName, apiConfig)
 				_, err = chatModel.ChatWithMessages(ctx, msg, nil, nil)
-			case "embedding":
+			case "embedding", "sparse", "multivector":
 				// Provider discovery can return models without catalog limits. Apply
 				// the strict validator whenever the model has the metadata required
 				// to construct a valid verification request.

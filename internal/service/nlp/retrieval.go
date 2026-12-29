@@ -107,6 +107,14 @@ type RetrievalRequest struct {
 	// Language is the dataset language ("" = English); diacritic-folding
 	// languages (Slovak, Czech) fold the query so its tokens match index tokens.
 	Language string
+	// SparseEmbeddingModel and MultiVectorEmbeddingModel optionally override
+	// the dataset-bound auxiliary models resolved automatically for Infinity.
+	SparseEmbeddingModel      *models.EmbeddingModel
+	MultiVectorEmbeddingModel *models.EmbeddingModel
+	// DisableAuxRetrieval skips auto-resolving sparse/multivector models from KbIDs.
+	DisableAuxRetrieval bool
+	// AuxCandidatePool sets the coarse pool size reranked by match_tensor (default 100).
+	AuxCandidatePool int
 }
 
 // appendSelectFields returns base plus the extra columns, keeping base's order
@@ -470,26 +478,44 @@ func (s *RetrievalService) Retrieval(ctx context.Context, req *RetrievalRequest)
 		zap.String("engine", engineType),
 		zap.Bool("vectorOnly", req.VectorOnly))
 
+	sparseModel := req.SparseEmbeddingModel
+	multiModel := req.MultiVectorEmbeddingModel
+	if (sparseModel != nil || multiModel != nil) && engineType != string(engine.EngineInfinity) {
+		return nil, errors.New("sparse and multivector retrieval are only supported on the Infinity document engine")
+	}
+	if !req.DisableAuxRetrieval && sparseModel == nil && multiModel == nil && len(req.KbIDs) > 0 && defaultAuxRetrievalModelResolver != nil {
+		aux, auxErr := defaultAuxRetrievalModelResolver(ctx, req.KbIDs)
+		if auxErr != nil {
+			return nil, fmt.Errorf("resolve dataset sparse/multivector models: %w", auxErr)
+		}
+		if aux != nil {
+			sparseModel, multiModel = aux.Sparse, aux.MultiVector
+		}
+	}
+
 	// Execute search via Search()
 	searchReq := &RetrievalSearchRequest{
-		TenantIDs:              req.TenantIDs,
-		Question:               req.Question,
-		KbIDs:                  req.KbIDs,
-		DocIDs:                 req.DocIDs,
-		Page:                   1,
-		PageSize:               rerankCandidatesCount,
-		KNNTopK:                *req.KNNTopK,
-		KNNNumCandidates:       *req.KNNNumCandidates,
-		RankFeature:            *req.RankFeature,
-		EmbeddingModel:         req.EmbeddingModel,
-		SimilarityThreshold:    *req.SimilarityThreshold,
-		VectorSimilarityWeight: req.VectorSimilarityWeight,
-		Highlight:              req.Highlight,
-		AllowDenseFallback:     req.AllowDenseFallback,
-		VectorOnly:             req.VectorOnly,
-		Filter:                 req.Filter,
-		SelectFields:           req.SelectFields,
-		Language:               req.Language,
+		TenantIDs:                 req.TenantIDs,
+		Question:                  req.Question,
+		KbIDs:                     req.KbIDs,
+		DocIDs:                    req.DocIDs,
+		Page:                      1,
+		PageSize:                  rerankCandidatesCount,
+		KNNTopK:                   *req.KNNTopK,
+		KNNNumCandidates:          *req.KNNNumCandidates,
+		RankFeature:               *req.RankFeature,
+		EmbeddingModel:            req.EmbeddingModel,
+		SimilarityThreshold:       *req.SimilarityThreshold,
+		VectorSimilarityWeight:    req.VectorSimilarityWeight,
+		Highlight:                 req.Highlight,
+		AllowDenseFallback:        req.AllowDenseFallback,
+		VectorOnly:                req.VectorOnly,
+		Filter:                    req.Filter,
+		SelectFields:              req.SelectFields,
+		Language:                  req.Language,
+		SparseEmbeddingModel:      sparseModel,
+		MultiVectorEmbeddingModel: multiModel,
+		AuxCandidatePool:          req.AuxCandidatePool,
 	}
 	searchResult, err := s.Search(ctx, searchReq)
 	if err != nil {
@@ -513,7 +539,14 @@ func (s *RetrievalService) Retrieval(ctx context.Context, req *RetrievalRequest)
 		return &RetrievalResult{Chunks: []map[string]interface{}{}, DocAggs: []map[string]interface{}{}, Total: 0}, nil
 	}
 
-	sim, termSimilarity, vectorSimilarity, err := s.scoreSearchResult(ctx, req, searchResult)
+	scoreReq := *req
+	if sparseModel != nil || multiModel != nil {
+		// Infinity already fused / MaxSim-reranked the candidates and returned
+		// their scores in `_score`; a cross-encoder RerankModel or dense similarity
+		// blend here would overwrite the MaxSim ordering with another scale.
+		scoreReq.RerankModel = nil
+	}
+	sim, termSimilarity, vectorSimilarity, err := s.scoreSearchResult(ctx, &scoreReq, searchResult)
 	if err != nil {
 		return nil, err
 	}
@@ -560,6 +593,11 @@ func (s *RetrievalService) Retrieval(ctx context.Context, req *RetrievalRequest)
 	// corpus that certainly has neighbours. The engine's ranking is the truth
 	// for this leg; keep it.
 	if req.VectorOnly {
+		postThreshold = 0.0
+	}
+	if sparseModel != nil || multiModel != nil {
+		// RRF scores (~0.03) and MaxSim scores do not share the dense cosine scale;
+		// applying the default 0.2 dense threshold would discard valid hits.
 		postThreshold = 0.0
 	}
 
@@ -1004,6 +1042,11 @@ type RetrievalSearchRequest struct {
 	SelectFields []string
 	// Language is the dataset language ("" = English).
 	Language string
+	// SparseEmbeddingModel / MultiVectorEmbeddingModel enable SPLADE sparse recall
+	// and late-interaction MaxSim reranking (Infinity only).
+	SparseEmbeddingModel      *models.EmbeddingModel
+	MultiVectorEmbeddingModel *models.EmbeddingModel
+	AuxCandidatePool          int
 }
 
 func buildInfinityFusionExpr(topn int, vectorSimilarityWeight *float64) *types.FusionExpr {
@@ -1103,6 +1146,11 @@ func scopeDatasetHits(chunks []map[string]interface{}) ([]map[string]interface{}
 //
 // Hybrid search path retries with lower thresholds if no results found.
 func (s *RetrievalService) Search(ctx context.Context, req *RetrievalSearchRequest) (*RetrievalSearchResult, error) {
+	if req.SparseEmbeddingModel != nil || req.MultiVectorEmbeddingModel != nil {
+		if s.docEngine == nil || s.docEngine.GetType() != string(engine.EngineInfinity) {
+			return nil, errors.New("sparse and multivector retrieval are only supported on the Infinity document engine")
+		}
+	}
 	if req.Highlight == nil {
 		req.Highlight = func() *bool { v := false; return &v }()
 	}
@@ -1191,8 +1239,12 @@ func (s *RetrievalService) Search(ctx context.Context, req *RetrievalSearchReque
 			kwds[k] = struct{}{}
 		}
 
+		useSparse := req.SparseEmbeddingModel != nil && !req.VectorOnly
+		useMulti := req.MultiVectorEmbeddingModel != nil && !req.VectorOnly
+		useAux := useSparse || useMulti
+
 		// Check if EmbeddingModel is available
-		if req.EmbeddingModel == nil {
+		if req.EmbeddingModel == nil && !useAux {
 			// Keyword-only search
 			searchRequestWithRank := *searchRequest
 			searchRequestWithRank.MatchExprs = []interface{}{matchText}
@@ -1203,6 +1255,73 @@ func (s *RetrievalService) Search(ctx context.Context, req *RetrievalSearchReque
 				return nil, fmt.Errorf("search failed: %w", err)
 			}
 			queryVector = nil
+		} else if useAux {
+			candidatePool := req.AuxCandidatePool
+			if candidatePool <= 0 {
+				candidatePool = DefaultAuxCandidatePool
+			}
+			needWindow := pg*pageSize + limit
+			if candidatePool < needWindow {
+				candidatePool = needWindow
+			}
+
+			var sparseExpr *types.MatchSparseExpr
+			if useSparse {
+				sdata, encErr := encodeAuxQuery(ctx, req.SparseEmbeddingModel, req.Question)
+				if encErr != nil {
+					return nil, fmt.Errorf("%w: sparse query embedding failed: %w", ErrEmbeddingModelSide, encErr)
+				}
+				sparseExpr = buildSparseMatchFromData(common.SparseVectorColumnName, sdata, candidatePool)
+			}
+			var queryTensor [][]float64
+			if useMulti {
+				mdata, encErr := encodeAuxQuery(ctx, req.MultiVectorEmbeddingModel, req.Question)
+				if encErr != nil {
+					return nil, fmt.Errorf("%w: multivector query embedding failed: %w", ErrEmbeddingModelSide, encErr)
+				}
+				queryTensor = mdata.TokenEmbeddings
+			}
+
+			matchExprs := make([]interface{}, 0, 5)
+			if matchText != nil {
+				matchExprs = append(matchExprs, matchText)
+			}
+			if sparseExpr != nil {
+				matchExprs = append(matchExprs, sparseExpr)
+			}
+			if req.EmbeddingModel != nil {
+				similarityForGetVector := req.SimilarityThreshold
+				if similarityForGetVector <= 0 {
+					similarityForGetVector = 0.1
+				}
+				matchDense, vecErr := s.GetVector(ctx, req.Question, req.EmbeddingModel, knnTopK, numCandidates, similarityForGetVector)
+				if vecErr != nil {
+					return nil, fmt.Errorf("GetVector failed: %w", vecErr)
+				}
+				matchExprs = append(matchExprs, matchDense)
+				queryVector = matchDense.EmbeddingData
+			}
+			// RRF combines heterogeneous BM25 / SPLADE / dense rankings without
+			// scale tuning; then match_tensor reranks top `candidatePool` by MaxSim.
+			if len(matchExprs) >= 2 {
+				matchExprs = append(matchExprs, buildAuxRRFFusion(candidatePool))
+			}
+			if len(queryTensor) > 0 && len(matchExprs) > 0 {
+				matchExprs = append(matchExprs, buildTensorRerankFusion(queryTensor, candidatePool, candidatePool))
+			}
+			if len(matchExprs) == 0 {
+				matchExprs = append(matchExprs, matchText)
+			}
+			searchRequest.MatchExprs = matchExprs
+			// Keep coarse BM25 scores free of pagerank_fea rank-feature boosts so
+			// RRF consumes a pure lexical ranking.
+			searchRequest.RankFeature = nil
+
+			engineResult, err = s.docEngine.Search(ctx, searchRequest)
+			if err != nil {
+				return nil, fmt.Errorf("search failed: %w", err)
+			}
+			queryVector = nil // MaxSim/RRF already scored on engine; skip local KNN blend
 		} else {
 			// Compute question vector via GetVector
 			similarityForGetVector := req.SimilarityThreshold

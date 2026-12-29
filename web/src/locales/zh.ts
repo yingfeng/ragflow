@@ -977,6 +977,12 @@ export default {
       chunkTokenNumberMessage: '块 Token 数是必填项',
       embeddingModelTip:
         '知识库采用的默认 Embedding 模型。一旦知识库内已经产生了文本块，更换 Embedding 模型时，系统将随机抽取若干 Chunk 进行兼容性校验，使用新 Embedding 模型重新编码并计算新旧向量的余弦相似度，样本平均相似度需 ≥ 0.9 方可切换。否则，必须删除知识库内的所有文本块后才能更改。',
+      sparseEmbeddingModel: 'Sparse 向量模型',
+      sparseEmbeddingModelTip:
+        '可选的 SPLADE 稀疏向量模型（仅支持 Infinity 文档引擎）。存储在 q_sparse 列并建 BMP 索引，检索时与 BM25 做 RRF 融合。',
+      multiVectorEmbeddingModel: '多向量（Multivector）模型',
+      multiVectorEmbeddingModelTip:
+        '可选的 late-interaction 多向量模型（仅支持 Infinity，64 维 token 向量，SCALAR_U8 压缩存储）。不建 ANN 索引，专门用于 MaxSim（match_tensor）精排。',
       permissionsTip:
         '如果把知识库权限设为“团队”，则所有团队成员都可以操作该知识库。',
       chunkTokenNumberTip:
@@ -2560,6 +2566,8 @@ NER：使用 spaCy NER 和基于规则的关键词提取来抽取 Entities 和 R
       modelTypes: {
         chat: 'Chat',
         embedding: 'Embedding',
+        sparse: 'Sparse（稀疏向量）',
+        multivector: 'Multivector（多向量）',
         rerank: 'Rerank',
         sequence2text: 'ASR',
         tts: 'TTS',

@@ -124,9 +124,22 @@ type TokenUsage struct {
 	TotalTokens      int `json:"total_tokens"  mapstructure:"total_tokens"`
 }
 
+// SparseEmbedding is a bag-of-words style sparse vector: parallel indices and
+// weights in a fixed vocabulary (e.g. 50370 for SPLADE). Indices are sorted
+// strictly ascending before storage.
+type SparseEmbedding struct {
+	Indices []int     `json:"indices"`
+	Values  []float64 `json:"values"`
+}
+
 type EmbeddingData struct {
 	Embedding []float64 `json:"embedding"`
 	Index     int       `json:"index"`
+	// Sparse is populated by sparse embedding models (SPLADE-like sidecars).
+	Sparse *SparseEmbedding `json:"sparse,omitempty"`
+	// TokenEmbeddings holds per-token multi-vectors for late-interaction models.
+	// Nil/empty for standard dense embeddings.
+	TokenEmbeddings [][]float64 `json:"token_embeddings,omitempty"`
 	// TokenCount is what this input cost, taken from the provider's reported
 	// usage. Embedding APIs report usage per *request*, not per input, so the
 	// ingest path distributes the request total across the inputs it sent

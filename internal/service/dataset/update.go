@@ -191,6 +191,41 @@ func (d *DatasetService) UpdateDataset(ctx context.Context, datasetID string, re
 		}
 	}
 
+	sparseProvided := req.SparseEmbdID != nil
+	multiVectorProvided := req.MultiVectorEmbdID != nil
+	var resolvedSparseID, resolvedMultiVectorID *string
+	if sparseProvided || multiVectorProvided {
+		if engineErr := checkAuxEmbeddingEngine(d.docEngine); engineErr != nil {
+			return nil, common.CodeDataError, engineErr
+		}
+		auxCtx := permission.WithIdentity(ctx, userID, kb.TenantID)
+		auxFactory := service.NewModelFactory()
+		if sparseProvided {
+			resolvedSparseID, err = resolveAuxEmbeddingRef(auxCtx, auxFactory, *req.SparseEmbdID, entity.ModelTypeSparse)
+			if err != nil {
+				return nil, common.CodeDataError, err
+			}
+		}
+		if multiVectorProvided {
+			resolvedMultiVectorID, err = resolveAuxEmbeddingRef(auxCtx, auxFactory, *req.MultiVectorEmbdID, entity.ModelTypeMultiVector)
+			if err != nil {
+				return nil, common.CodeDataError, err
+			}
+		}
+		if sparseProvided {
+			simpleUpdates["sparse_embd_id"] = nil
+			if resolvedSparseID != nil {
+				simpleUpdates["sparse_embd_id"] = *resolvedSparseID
+			}
+		}
+		if multiVectorProvided {
+			simpleUpdates["multivector_embd_id"] = nil
+			if resolvedMultiVectorID != nil {
+				simpleUpdates["multivector_embd_id"] = *resolvedMultiVectorID
+			}
+		}
+	}
+
 	requestedAnyUpdate := len(simpleUpdates) > 0 || connectorsProvided || parserIDProvided ||
 		pipelineID != nil || embdIDProvided || pagerankRequested || req.ParserConfig != nil || req.ParserConfigProvided || req.PipelineVersionID != nil
 	if !requestedAnyUpdate {

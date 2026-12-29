@@ -114,6 +114,8 @@ func datasetListItemToMap(latestByCanvas map[string]string, kb *entity.Knowledge
 		"parser_config":              jsonMapValue(pipelinepkg.NormalizeBuiltinParserConfig(kb.ParserID, kb.PipelineID, kb.ParserConfig)),
 		"pagerank":                   kb.Pagerank,
 		"embedding_model":            kb.EmbdID,
+		"sparse_embd_id":             stringPointerValue(kb.SparseEmbdID),
+		"multivector_embd_id":        stringPointerValue(kb.MultiVectorEmbdID),
 		"nickname":                   kb.Nickname,
 	}
 	if kb.TenantAvatar != nil {
@@ -144,6 +146,8 @@ func datasetToMap(ctx context.Context, kb *entity.Knowledgebase) map[string]inte
 		"tenant_id":                  kb.TenantID,
 		"name":                       kb.Name,
 		"embedding_model":            kb.EmbdID,
+		"sparse_embd_id":             stringPointerValue(kb.SparseEmbdID),
+		"multivector_embd_id":        stringPointerValue(kb.MultiVectorEmbdID),
 		"permission":                 kb.Permission,
 		"created_by":                 kb.CreatedBy,
 		"document_count":             kb.DocNum,

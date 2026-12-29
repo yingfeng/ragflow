@@ -34,6 +34,8 @@ const (
 	modelTypeTTS       = "tts"
 	modelTypeOCR       = "ocr"
 	modelTypeDecision  = "decision"
+	modelTypeSparse    = "sparse"
+	modelTypeMultiVec  = "multivector"
 )
 
 const (
@@ -365,6 +367,20 @@ func normalizeModelTypes(modelTypes []string) []string {
 	}
 	if hasChat && hasOCR {
 		return []string{modelTypeChat, modelTypeVision}
+	}
+	_, hasSparse := seen[modelTypeSparse]
+	_, hasMultiVec := seen[modelTypeMultiVec]
+	if hasSparse || hasMultiVec {
+		// Keep "embedding" alongside sparse/multivector so existing embedding
+		// model selectors continue to list these models.
+		out := []string{modelTypeEmbedding}
+		if hasSparse {
+			out = append(out, modelTypeSparse)
+		}
+		if hasMultiVec {
+			out = append(out, modelTypeMultiVec)
+		}
+		return out
 	}
 	for _, modelType := range unique {
 		if modelType != modelTypeChat && modelType != modelTypeVision {

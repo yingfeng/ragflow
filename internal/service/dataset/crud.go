@@ -298,6 +298,11 @@ func (d *DatasetService) CreateDataset(ctx context.Context, req *service.CreateD
 	// there too, keeping tenant_embd_id in sync for the dual-write window.
 	embdID = service.ModelWriteRef(embdID, tenantEmbdID)
 
+	sparseEmbdID, multiVectorEmbdID, auxErr := resolveCreateAuxEmbeddings(ctx, d.docEngine, tenantID, req.SparseEmbdID, req.MultiVectorEmbdID)
+	if auxErr != nil {
+		return nil, common.CodeDataError, auxErr
+	}
+
 	kbID := common.GenerateToken()
 	status := string(entity.StatusValid)
 	// Fall back to a numbered name when the requested one is already taken.
@@ -342,6 +347,8 @@ func (d *DatasetService) CreateDataset(ctx context.Context, req *service.CreateD
 		Language:          language,
 		EmbdID:            embdID,
 		TenantEmbdID:      stringPtrIfNotEmpty(tenantEmbdID),
+		SparseEmbdID:      sparseEmbdID,
+		MultiVectorEmbdID: multiVectorEmbdID,
 		Status:            &status,
 	}
 
